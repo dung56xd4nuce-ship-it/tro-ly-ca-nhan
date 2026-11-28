@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<title>Trợ Lý Cá Nhân</title>
+<style>
+  :root{
+    --bg:#14161a; --panel:#1d2026; --line:#2c3038; --ink:#f2f3f5; --mute:#9aa1ad;
+    --listen:#2fbf71; --speak:#f08a24; --wait:#4c8dff; --err:#e5484d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+  button{font-family:inherit;color:var(--ink)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex:none}
+  header h1{font-size:17px;font-weight:600;margin:0}
+  #recBadge{font-size:13px;color:#ffb4b6;border:1px solid #5a2a2c;border-radius:999px;padding:4px 10px;display:none}
+  #recBadge.on{display:block}
+  .view{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px 16px;display:none}
+  .view.on{display:block}
+  #vTalk.on{display:flex;flex-direction:column;align-items:center;gap:12px}
+  nav{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--panel)}
+  nav button{background:none;border:none;padding:13px 4px 14px;font-size:14px;color:var(--mute)}
+  nav button.on{color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--wait)}
+
+  /* trợ lý */
+  #status{font-size:20px;font-weight:600;text-align:center;min-height:26px}
+  #substatus{font-size:14px;color:var(--mute);text-align:center;min-height:18px;max-width:420px}
+  #stage{flex:1;min-height:0;width:100%;max-width:560px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+  .lbl{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  #heard{font-size:18px;line-height:1.35;color:#9ee6bd;overflow-wrap:anywhere}
+  #say{font-size:18px;line-height:1.4;color:#ffe3c4;overflow-wrap:anywhere}
+  .cardx{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .cardx h3{font-size:16px;margin:0 0 8px}
+  .cardx ul{margin:0;padding-left:18px}
+  .cardx li{font-size:16px;line-height:1.45;margin:3px 0;overflow-wrap:anywhere}
+  .cardx .when{font-size:12px;color:var(--mute);margin-top:6px}
+  #big{width:112px;height:112px;flex:none;border-radius:50%;border:none;font-size:19px;font-weight:700;color:#fff;
+    background:var(--wait);transition:background .2s,transform .1s}
+  #big:active{transform:scale(.97)}
+  #big.listen{background:var(--listen);animation:pulse 1.6s infinite}
+  #big.speak{background:var(--speak)}
+  #big.off{background:#3a3f4a}
+  #big.connecting{background:#5a6170}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(47,191,113,.5)}70%{box-shadow:0 0 0 22px rgba(47,191,113,0)}100%{box-shadow:0 0 0 0 rgba(47,191,113,0)}}
+  .ask{display:flex;gap:8px;width:100%;max-width:560px;flex:none}
+  .ask input{flex:1;min-width:0}
+  .ask button{flex:none;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:15px}
+
+  /* dùng chung */
+  input,select,textarea{width:100%;padding:12px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:inherit}
+  label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
+  .hint{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.45}
+  .btn{padding:12px 14px;font-size:15px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+  .btn.primary{background:var(--wait);border-color:var(--wait);font-weight:600;color:#fff}
+  .btn.danger{color:#ffb4b6;border-color:#5a2a2c}
+  .btn.rec{background:#5a2a2c;border-color:#8a3a3d}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+  .chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px}
+  .chips button{flex:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px;color:var(--mute)}
+  .chips button.on{background:var(--panel);color:var(--ink);border-color:var(--wait)}
+  .empty{color:var(--mute);font-size:15px;text-align:center;padding:28px 8px;line-height:1.5}
+  h2.sec{font-size:15px;color:var(--mute);margin:18px 0 8px;font-weight:600}
+
+  /* sổ ghi */
+  .rec{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+  .rec .t{font-size:16px;font-weight:600;line-height:1.3}
+  .rec .m{font-size:13px;color:var(--mute);margin-top:4px}
+  .rec .s{font-size:14px;color:#d5d9e0;margin-top:6px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .tag{display:inline-block;font-size:12px;border-radius:6px;padding:1px 7px;margin-right:6px;border:1px solid var(--line);color:var(--mute)}
+  .tag.err{color:#ffb4b6;border-color:#5a2a2c}
+  .tag.wait{color:#a9c6ff;border-color:#2b4a86}
+
+  /* việc */
+  .item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+  .item input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--listen)}
+  .item .x{flex:1;min-width:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+  .item.done .x{color:var(--mute);text-decoration:line-through}
+  .item .d{font-size:13px;color:var(--mute);margin-top:2px}
+  .item .del{flex:none;background:none;border:none;color:var(--mute);font-size:18px;padding:0 4px}
+  .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .addrow .full{grid-column:1/-1}
+
+  /* chi tiết */
+  #detail{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;display:none}
+  #detail.on{display:block}
+  #detail .gbar{position:sticky;top:0;display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  #detail .gbar h2{flex:1;font-size:17px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #detail .body{max-width:620px;margin:0 auto;padding:14px 16px 40px}
+  #detail audio{width:100%;margin:10px 0}
+  .para{font-size:16px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+  .transcript{font-size:15px;line-height:1.55;white-space:pre-wrap;color:#d5d9e0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-wrap:anywhere}
+
+  /* cài đặt */
+  .perm{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--err);flex:none}
+  .dot.ok{background:var(--listen)}
+  .perm .x{flex:1;min-width:0}
+  .perm .x b{display:block;font-size:15px;font-weight:600}
+  .perm .x span{font-size:13px;color:var(--mute);line-height:1.4;display:block}
+  .perm button{flex:none}
+  .sw{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}
+  .sw input{width:22px;height:22px;flex:none;accent-color:var(--wait)}
+  .note{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;margin-top:16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Trợ Lý Cá Nhân</h1>
+  <div id="recBadge">● Đang ghi âm</div>
+</header>
+
+<section class="view on" id="vTalk">
+  <div id="status">Chạm để nói chuyện</div>
+  <div id="substatus"></div>
+  <div id="stage" aria-live="polite">
+    <div class="lbl" id="heardLbl" hidden>Anh vừa nói</div>
+    <div id="heard"></div>
+    <div class="lbl" id="sayLbl" hidden>Trợ lý</div>
+    <div id="say"></div>
+    <div id="cards"></div>
+  </div>
+  <button id="big" class="off" aria-label="Bắt đầu hoặc dừng nói chuyện">Nói</button>
+  <form class="ask" id="askForm">
+    <input id="askText" placeholder="Hoặc gõ câu hỏi…" autocomplete="off">
+    <button type="submit">Gửi</button>
+  </form>
+</section>
+
+<section class="view" id="vLog">
+  <div class="bar">
+    <button class="btn" id="noteBtn">Ghi âm ghi chú</button>
+    <button class="btn" id="dailyBtn">Tổng hợp hôm nay</button>
+  </div>
+  <div class="chips" id="logChips">
+    <button data-k="" class="on">Tất cả</button>
+    <button data-k="call">Cuộc gọi</button>
+    <button data-k="note">Ghi chú</button>
+    <button data-k="daily">Tổng hợp ngày</button>
+  </div>
+  <div id="logList"></div>
+</section>
+
+<section class="view" id="vTasks">
+  <div class="addrow">
+    <input class="full" id="addText" placeholder="Thêm việc, lịch hẹn hoặc thông tin…">
+    <select id="addKind">
+      <option value="task">Việc cần làm</option>
+      <option value="appointment">Lịch hẹn</option>
+      <option value="commitment">Người khác hứa</option>
+      <option value="info">Thông tin</option>
+    </select>
+    <input id="addDue" type="date">
+    <button class="btn primary full" id="addBtn">Thêm</button>
+  </div>
+  <label class="sw"><input type="checkbox" id="showDone"> Hiện cả mục đã xong</label>
+  <div id="taskList"></div>
+</section>
+
+<section class="view" id="vSet">
+  <h2 class="sec">Quyền cần bật</h2>
+  <div id="perms"></div>
+  <div class="bar" style="margin-top:12px">
+    <button class="btn primary" id="askPerms">Cấp các quyền cơ bản</button>
+    <button class="btn" id="openAuto">Tự khởi chạy (Xiaomi)</button>
+    <button class="btn" id="openBattery">Pin: không hạn chế</button>
+  </div>
+  <div class="hint">Nếu máy không cho bật Trợ năng: bấm "Thông tin ứng dụng" bên dưới → dấu ⋮ góc trên → "Cho phép cài đặt bị hạn chế", rồi bật lại.</div>
+  <div class="bar"><button class="btn" id="openApp">Thông tin ứng dụng</button></div>
+
+  <h2 class="sec">Bộ não Gemini</h2>
+  <label for="key">Gemini API key</label>
+  <input id="key" type="password" autocomplete="off" placeholder="Dán key bắt đầu bằng AIza…">
+  <div class="hint">Lấy key miễn phí tại Google AI Studio bằng Gmail cá nhân. Key chỉ lưu trên điện thoại này.</div>
+  <div class="bar" style="margin-top:8px"><button class="btn" id="getKey">Mở trang lấy key</button></div>
+  <label for="name">Trợ lý gọi anh là</label>
+  <input id="name" placeholder="Ví dụ: anh Dũng">
+  <label for="liveModel">Mô hình nói chuyện</label>
+  <input id="liveModel" placeholder="gemini-3.8-live">
+  <label for="textModel">Mô hình chép lời ghi âm</label>
+  <input id="textModel" placeholder="gemini-3.7-flash">
+  <div class="hint">Nếu báo lỗi mô hình, thử gemini-3.1-flash-live-preview (nói chuyện) hoặc gemini-3.5-flash (chép lời).</div>
+  <label for="silence">Im lặng bao lâu thì trợ lý trả lời (ms)</label>
+  <input id="silence" type="number" min="400" max="4000" step="100">
+
+  <h2 class="sec">Ghi nhận tự động</h2>
+  <label class="sw"><input type="checkbox" id="autoRecord"> Tự ghi âm khi có cuộc gọi điện thoại</label>
+  <label class="sw"><input type="checkbox" id="voip"> Ghi cả cuộc gọi Zalo, Messenger… (cần quyền đọc thông báo)</label>
+  <label class="sw"><input type="checkbox" id="daily"> Tổng hợp cuối ngày</label>
+  <label for="dailyTime">Giờ tổng hợp</label>
+  <input id="dailyTime" type="time">
+
+  <div class="bar" style="margin-top:18px">
+    <button class="btn primary" id="saveSet">Lưu cài đặt</button>
+    <button class="btn danger" id="wipe">Xóa toàn bộ dữ liệu</button>
+  </div>
+  <div class="note">
+    <b>Dữ liệu đi đâu?</b><br>
+    Ghi âm, tin nhắn và ghi chú lưu trên điện thoại này. Khi chép lời, tổng hợp hoặc nói chuyện, nội dung liên quan được gửi tới máy chủ Gemini của Google bằng key của anh. File ghi âm tự xóa sau 30 ngày, phần chữ vẫn giữ.<br><br>
+    <b>Thu cuộc gọi:</b> app thu bằng micro nên chỉ nghe rõ đầu bên kia khi anh bật loa ngoài.
+  </div>
+</section>
+
+<nav id="nav">
+  <button data-v="vTalk" class="on">Trợ lý</button>
+  <button data-v="vLog">Sổ ghi</button>
+  <button data-v="vTasks">Việc</button>
+  <button data-v="vSet">Cài đặt</button>
+</nav>
+
+<div id="detail" role="dialog" aria-modal="true">
+  <div class="gbar"><h2 id="dTitle"></h2><button class="btn" id="dClose">Đóng</button></div>
+  <div class="body" id="dBody"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+// ---------- cầu nối với phần Android (hoặc dữ liệu mẫu khi mở bằng trình duyệt) ----------
+const native = window.AndroidBridge;
+const mock = (() => {
+  const now = Date.now();
+  const st = {
+    cfg: { key: '', name: 'anh Dũng', liveModel: 'gemini-3.8-live', textModel: 'gemini-3.7-flash', autoRecord: true, voip: true, daily: true, dailyTime: '21:00', silence: 900 },
+    recs: [
+      { id: 2, kind: 'call', ts: now - 3600e3, dur: 185, contact: 'Anh Sang (gọi đến)', number: '', title: 'Chốt ngày phát hành bản vẽ móng', summary: 'Anh Sang báo bản vẽ móng sẽ phát hành thứ Sáu. Cần gửi lại khối lượng trước thứ Năm.', status: 'done', err: '', transcript: 'Tôi: Alo anh Sang.\nBên kia: Bản vẽ móng thứ Sáu em phát hành nhé.', hasAudio: false },
+      { id: 1, kind: 'note', ts: now - 86400e3, dur: 60, contact: '', number: '', title: 'Ghi chú 20:10', summary: '', status: 'error', err: 'Gemini báo lỗi 429', transcript: '', hasAudio: true }
+    ],
+    items: [
+      { id: 1, record_id: 2, kind: 'task', text: 'Gửi lại bảng khối lượng cho anh Sang', person: 'Anh Sang', due: '2026-12-03', done: 0, ts: now - 3600e3 },
+      { id: 2, record_id: 2, kind: 'commitment', text: 'Anh Sang phát hành bản vẽ móng', person: 'Anh Sang', due: '2026-12-04', done: 0, ts: now - 3600e3 },
+      { id: 3, record_id: 0, kind: 'info', text: 'Mã cổng kho vật tư: 2468', person: '', due: '', done: 0, ts: now - 7200e3 }
+    ],
+    rec: { active: false, kind: '', since: 0 }, nid: 10
+  };
+  return (m, a) => {
+    switch (m) {
+      case 'config.get': return st.cfg;
+      case 'config.set': Object.assign(st.cfg, a); return { ok: true };
+      case 'perms.get': return { mic: true, callLog: false, calendar: false, post: true, a11y: false, notif: false };
+      case 'digest': return { tasks: st.items.filter(i => i.kind === 'task' && !i.done), appointments: [], commitments: st.items.filter(i => i.kind === 'commitment'), recent: st.recs.filter(r => r.status === 'done') };
+      case 'search': return { items: st.items.filter(i => i.text.toLowerCase().includes(String(a.q || '').toLowerCase())), records: [], messages: [] };
+      case 'records': return st.recs.filter(r => !a.kind || r.kind === a.kind);
+      case 'record': { const r = st.recs.find(r => r.id === a.id); return r ? Object.assign({}, r, { items: st.items.filter(i => i.record_id === a.id) }) : {}; }
+      case 'record.del': st.recs = st.recs.filter(r => r.id !== a.id); return { ok: true };
+      case 'items': return st.items.filter(i => (!a.kind || i.kind === a.kind) && (!a.open || !i.done));
+      case 'item.add': st.items.unshift({ id: ++st.nid, record_id: 0, kind: a.kind || 'info', text: a.text, person: a.person || '', due: a.due || '', done: 0, ts: Date.now() }); return { id: st.nid };
+      case 'item.done': { const i = st.items.find(i => i.id === a.id); if (i) i.done = a.done ? 1 : 0; return { ok: true }; }
+      case 'item.del': st.items = st.items.filter(i => i.id !== a.id); return { ok: true };
+      case 'messages': return [];
+      case 'rec.state': return st.rec;
+      case 'note.start': st.rec = { active: true, kind: 'note', since: Date.now() }; return { ok: true };
+      case 'note.stop': st.rec = { active: false, kind: '', since: 0 }; return { ok: true };
+      default: return { ok: true };
+    }
+  };
+})();
+function B(method, args){
+  if (!native) return mock(method, args || {});
+  try { return JSON.parse(native.call(method, JSON.stringify(args || {}))); }
+  catch (e) { return { error: String(e) }; }
+}
+
+let cfg = B('config.get');
+if (!native) window.__tool = fc => handleTool(fc);
+
+// ---------- định dạng ----------
+const p2 = n => String(n).padStart(2, '0');
+function fmtTs(ts){
+  const d = new Date(ts), t = new Date();
+  const hm = p2(d.getHours()) + ':' + p2(d.getMinutes());
+  if (d.toDateString() === t.toDateString()) return hm + ' hôm nay';
+  return hm + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + (d.getFullYear() !== t.getFullYear() ? '/' + d.getFullYear() : '');
+}
+function fmtDue(due){
+  if (!due) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(due);
+  return m ? (m[4] ? m[4] + ' ' : '') + m[3] + '/' + m[2] + '/' + m[1] : due;
+}
+function fmtDur(s){ return s >= 60 ? Math.floor(s / 60) + ' phút ' + (s % 60 ? (s % 60) + ' giây' : '') : s + ' giây'; }
+const KIND = { task: 'Việc cần làm', appointment: 'Lịch hẹn', commitment: 'Người khác hứa', info: 'Thông tin' };
+const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày' };
+function itemLine(i){
+  return i.text + (i.person ? ' · ' + i.person : '') + (i.due ? ' · hạn ' + fmtDue(i.due) : '') + (i.done ? ' (đã xong)' : '');
+}
+function vibrate(ms){ try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
+
+// ---------- chuyển tab ----------
+const views = ['vTalk', 'vLog', 'vTasks', 'vSet'];
+function show(v){
+  views.forEach(id => $(id).classList.toggle('on', id === v));
+  [...$('nav').children].forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'vTalk' && !session) setState('off', cfg.key ? 'Chạm để nói chuyện' : 'Cần cài đặt lần đầu', cfg.key ? '' : 'Vào tab Cài đặt: cấp quyền và dán Gemini API key.');
+  if (v === 'vLog') renderLog();
+  if (v === 'vTasks') renderTasks();
+  if (v === 'vSet') renderSettings();
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); });
+
+// ---------- thẻ thông tin trên màn hình trợ lý ----------
+function addCard(title, lines){
+  const c = el('div', 'cardx');
+  c.appendChild(el('h3', '', title || 'Thông tin'));
+  const ul = el('ul');
+  (lines || []).slice(0, 14).forEach(l => ul.appendChild(el('li', '', String(l))));
+  c.appendChild(ul);
+  const d = new Date();
+  c.appendChild(el('div', 'when', p2(d.getHours()) + ':' + p2(d.getMinutes())));
+  const box = $('cards');
+  box.insertBefore(c, box.firstChild);
+  while (box.children.length > 6) box.removeChild(box.lastChild);
+  $('stage').scrollTop = 0;
+}
+function showHeard(t){ $('heard').textContent = t || ''; $('heardLbl').hidden = !t; }
+function showSay(t){ $('say').textContent = t || ''; $('sayLbl').hidden = !t; }
+
+const big = $('big');
+function setState(s, text, subtext){
+  big.className = s;
+  $('status').textContent = text;
+  if (subtext !== undefined) $('substatus').textContent = subtext;
+  big.textContent = s === 'off' ? 'Nói' : (s === 'connecting' ? 'Đang nối…' : 'Dừng');
+}
+
+// ---------- lời dặn cho trợ lý ----------
+function buildInstruction(){
+  const d = B('digest');
+  const now = new Date();
+  const days = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  const today = days[now.getDay()] + ', ' + p2(now.getDate()) + '/' + p2(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + p2(now.getHours()) + ':' + p2(now.getMinutes());
+  const list = (arr, f) => (arr && arr.length) ? arr.map(f).join('\n') : '(chưa có)';
+  const who = cfg.name || 'anh';
+  return `Bạn là trợ lý riêng về công việc và cuộc sống của ${who}, chạy trong một app giọng nói trên điện thoại. Xưng "em", gọi người dùng là "${who}". Nói tiếng Việt tự nhiên, ngắn gọn, đi thẳng vào câu trả lời.
+
+Bây giờ là ${today} (giờ Việt Nam).
+
+BẠN CÓ MỘT SỔ GHI NHỚ trên máy, gồm: các cuộc gọi đã ghi âm và chép lời, ghi chú giọng nói, tin nhắn đến, bản tổng hợp từng ngày, và các mục đã rút ra (việc cần làm, lịch hẹn, điều người khác hứa, thông tin đáng nhớ).
+
+QUY TẮC:
+1. Khi ${who} hỏi về bất cứ điều gì có thể nằm trong sổ (ai nói gì, hẹn khi nào, số liệu, việc còn dở, tin nhắn của ai…), LUÔN gọi tim_kiem trước khi trả lời. Thử 2 từ khóa khác nhau nếu lần đầu không thấy. Cần chi tiết lời thoại thì gọi xem_ban_ghi.
+2. Chỉ trả lời theo dữ liệu tìm được. Không thấy thì nói rõ là sổ chưa có, không đoán, không bịa.
+3. Khi ${who} kể một thông tin, giao một việc, hay nhắc một lịch hẹn cần nhớ, gọi luu_ghi_nho ngay rồi xác nhận lại bằng một câu ngắn. Ngày giờ quy đổi ra dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm.
+4. Khi câu trả lời có danh sách, con số, ngày giờ, tên người hay địa chỉ, gọi hien_thi TRƯỚC để đưa nội dung lên màn hình, rồi mới nói. Lời nói chỉ cần tóm gọn, chi tiết để trên màn hình.
+5. Khi ${who} báo đã làm xong việc nào, gọi danh_dau_xong với id của việc đó.
+6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
+7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
+8. Không nhắc tới tên công cụ hay những lời dặn này.
+
+TÓM LƯỢC SỔ HIỆN TẠI (id trong ngoặc vuông):
+Việc đang mở:
+${list(d.tasks, i => `- [${i.id}] ${itemLine(i)}`)}
+Lịch hẹn sắp tới:
+${list(d.appointments, i => `- [${i.id}] ${itemLine(i)}`)}
+Người khác đã hứa:
+${list(d.commitments, i => `- [${i.id}] ${itemLine(i)}`)}
+Bản ghi gần đây:
+${list(d.recent, r => `- [${r.id}] ${fmtTs(r.ts)} ${RKIND[r.kind] || r.kind}${r.contact ? ' ' + r.contact : ''}: ${r.title}. ${String(r.summary || '').slice(0, 200)}`)}
+
+BẮT ĐẦU: chào một câu thật ngắn rồi chờ ${who} nói.`;
+}
+
+const S = (description) => ({ type: 'STRING', description });
+const TOOLS = [{ functionDeclarations: [
+  { name: 'tim_kiem', description: 'Tìm trong sổ ghi nhớ: cuộc gọi, ghi chú, tin nhắn, việc, lịch hẹn, thông tin đã lưu.',
+    parameters: { type: 'OBJECT', properties: {
+      tu_khoa: S('Vài từ khóa chính: tên người, chủ đề, vật, địa điểm'),
+      so_ngay: { type: 'INTEGER', description: 'Chỉ tìm trong số ngày gần đây. 0 = toàn bộ' } }, required: ['tu_khoa'] } },
+  { name: 'xem_ban_ghi', description: 'Đọc đầy đủ một bản ghi (tóm tắt, lời thoại, các mục rút ra) theo id.',
+    parameters: { type: 'OBJECT', properties: { id: { type: 'INTEGER' } }, required: ['id'] } },
+  { name: 'luu_ghi_nho', description: 'Lưu một mục vào sổ ghi nhớ.',
+    parameters: { type: 'OBJECT', properties: {
+      loai: S('Một trong: viec, lich_hen, cam_ket, thong_tin'),
+      noi_dung: S('Nội dung viết đủ ý, đọc riêng vẫn hiểu'),
+      nguoi: S('Người liên quan, nếu có'),
+      han: S('Hạn hoặc thời điểm, dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, nếu có') }, required: ['loai', 'noi_dung'] } },
+  { name: 'danh_sach', description: 'Liệt kê các mục đang mở theo loại.',
+    parameters: { type: 'OBJECT', properties: { loai: S('Một trong: viec, lich_hen, cam_ket, thong_tin') }, required: ['loai'] } },
+  { name: 'danh_dau_xong', description: 'Đánh dấu một mục đã xong theo id.',
+    parameters: { type: 'OBJECT', properties: { id: { type: 'INTEGER' } }, required: ['id'] } },
+  { name: 'tin_nhan', description: 'Xem tin nhắn đến gần đây (Zalo, Messenger, SMS, email), có thể lọc theo người gửi.',
+    parameters: { type: 'OBJECT', properties: {
+      nguoi: S('Tên người gửi hoặc nhóm, bỏ trống để xem tất cả'),
+      so_gio: { type: 'INTEGER', description: 'Xem trong bao nhiêu giờ gần đây, mặc định 24' } } } },
+  { name: 'hien_thi', description: 'Hiện một thẻ thông tin lên màn hình cho người dùng đọc.',
+    parameters: { type: 'OBJECT', properties: {
+      tieu_de: S('Tiêu đề ngắn'),
+      dong: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Các dòng nội dung, mỗi dòng một ý' } }, required: ['tieu_de', 'dong'] } },
+  { name: 'ket_thuc', description: 'Kết thúc buổi nói chuyện sau lời chào.', parameters: { type: 'OBJECT', properties: { ly_do: S('Lý do') } } }
+]}];
+const LOAI = { viec: 'task', lich_hen: 'appointment', cam_ket: 'commitment', thong_tin: 'info' };
+const slimItem = i => ({ id: i.id, loai: KIND[i.kind] || i.kind, noi_dung: i.text, nguoi: i.person || undefined, han: i.due || undefined, da_xong: !!i.done, ghi_luc: fmtTs(i.ts), ban_ghi: i.record_id || undefined });
+
+function handleTool(fc){
+  const a = fc.args || {};
+  try {
+    switch (fc.name) {
+      case 'tim_kiem': {
+        const r = B('search', { q: String(a.tu_khoa || ''), days: Number(a.so_ngay) || 0 });
+        const out = {
+          muc: (r.items || []).map(slimItem),
+          ban_ghi: (r.records || []).map(x => ({ id: x.id, loai: RKIND[x.kind] || x.kind, luc: fmtTs(x.ts), voi: x.contact || undefined, tieu_de: x.title, tom_tat: x.summary })),
+          tin_nhan: (r.messages || []).map(m => ({ luc: fmtTs(m.ts), ung_dung: m.app, nguoi_gui: m.sender, noi_dung: String(m.text).slice(0, 400) }))
+        };
+        if (!out.muc.length && !out.ban_ghi.length && !out.tin_nhan.length) return { ket_qua: 'Không tìm thấy gì với từ khóa này.' };
+        return out;
+      }
+      case 'xem_ban_ghi': {
+        const r = B('record', { id: Number(a.id) });
+        if (!r || !r.id) return { loi: 'Không có bản ghi này.' };
+        return { id: r.id, loai: RKIND[r.kind] || r.kind, luc: fmtTs(r.ts), voi: r.contact, tieu_de: r.title, tom_tat: r.summary,
+          loi_thoai: String(r.transcript || '').slice(0, 7000), muc: (r.items || []).map(slimItem) };
+      }
+      case 'luu_ghi_nho': {
+        const kind = LOAI[a.loai] || 'info';
+        const r = B('item.add', { kind, text: String(a.noi_dung || ''), person: String(a.nguoi || ''), due: String(a.han || '') });
+        if (!r || !(r.id > 0)) return { loi: 'Chưa lưu được.' };
+        addCard('Đã lưu · ' + KIND[kind], [String(a.noi_dung) + (a.nguoi ? ' · ' + a.nguoi : '') + (a.han ? ' · ' + fmtDue(String(a.han)) : '')]);
+        return { da_luu: true, id: r.id };
+      }
+      case 'danh_sach': {
+        const kind = LOAI[a.loai] || 'task';
+        const r = B('items', { kind, open: true, limit: 40 });
+        return { loai: KIND[kind], muc: (r || []).map(slimItem) };
+      }
+      case 'danh_dau_xong': B('item.done', { id: Number(a.id), done: true }); return { da_xong: true };
+      case 'tin_nhan': {
+        const r = B('messages', { person: String(a.nguoi || ''), hours: Number(a.so_gio) || 24, limit: 40 });
+        if (!r || !r.length) return { ket_qua: 'Không có tin nhắn nào được ghi nhận trong khoảng này.' };
+        return { tin_nhan: r.map(m => ({ luc: fmtTs(m.ts), ung_dung: m.app, nguoi_gui: m.sender, noi_dung: String(m.text).slice(0, 400) })) };
+      }
+      case 'hien_thi': addCard(String(a.tieu_de || 'Thông tin'), Array.isArray(a.dong) ? a.dong : [String(a.dong || '')]); return { da_hien: true };
+      case 'ket_thuc': session && session.endSoon(); return { dang_ket_thuc: true };
+      default: return { loi: 'Không có công cụ này.' };
+    }
+  } catch (e) {
+    return { loi: String(e && e.message || e) };
+  }
+}
+
+// ---------- âm thanh ----------
+function bufToB64(buf){
+  const bytes = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64ToInt16(b64){
+  const bin = atob(b64); const len = bin.length; const u8 = new Uint8Array(len);
+  for (let i = 0; i < len; i++) u8[i] = bin.charCodeAt(i);
+  return new Int16Array(u8.buffer, 0, len >> 1);
+}
+const WORKLET = `
+class Mic extends AudioWorkletProcessor {
+  constructor(o){ super(); this.ratio = o.processorOptions.ratio; this.acc = 0; this.sum = 0; this.cnt = 0;
+    this.out = new Int16Array(1600); this.n = 0; }
+  process(inputs){
+    const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+    for (let i = 0; i < ch.length; i++){
+      this.sum += ch[i]; this.cnt++; this.acc += 1;
+      if (this.acc >= this.ratio){
+        this.acc -= this.ratio;
+        let s = this.sum / this.cnt; this.sum = 0; this.cnt = 0;
+        s = Math.max(-1, Math.min(1, s));
+        this.out[this.n++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        if (this.n === this.out.length){
+          this.port.postMessage({ pcm: this.out.buffer }, [this.out.buffer]);
+          this.out = new Int16Array(1600); this.n = 0;
+        }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('mic', Mic);`;
+
+// ---------- buổi nói chuyện ----------
+let session = null;
+
+class Session {
+  constructor(firstText){
+    this.sources = new Set(); this.nextTime = 0; this.closed = false; this.firstText = firstText || '';
+    this.handle = null; this.everReady = false; this.retries = 0; this.ending = false;
+    this.heardText = ''; this.sayText = ''; this.userOpen = false; this.aiOpen = false;
+  }
+  endSoon(){
+    this.ending = true;
+    clearTimeout(this.endTimer);
+    this.endTimer = setTimeout(() => this.stop(), this.sources.size ? 12000 : 2500);
+  }
+  async start(){
+    setState('connecting', 'Đang kết nối…', '');
+    B('live', { on: true });
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    this.inCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    this.outCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    await this.inCtx.resume(); await this.outCtx.resume();
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+    await this.inCtx.audioWorklet.addModule(url);
+    const src = this.inCtx.createMediaStreamSource(this.stream);
+    this.node = new AudioWorkletNode(this.inCtx, 'mic', { processorOptions: { ratio: this.inCtx.sampleRate / 16000 } });
+    this.node.port.onmessage = e => this.onMic(e.data);
+    src.connect(this.node);
+    try { this.wake = await navigator.wakeLock.request('screen'); } catch {}
+    this.connect();
+  }
+  connect(){
+    this.ready = false;
+    const ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.key));
+    this.ws = ws;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ setup: {
+        model: 'models/' + (cfg.liveModel || 'gemini-3.8-live'),
+        generationConfig: { responseModalities: ['AUDIO'] },
+        systemInstruction: { parts: [{ text: buildInstruction() }] },
+        tools: TOOLS,
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: cfg.silence || 900 } },
+        contextWindowCompression: { slidingWindow: {} },
+        sessionResumption: this.handle ? { handle: this.handle } : {}
+      }}));
+    };
+    ws.onmessage = async e => {
+      let txt = e.data;
+      if (txt instanceof Blob) txt = await txt.text();
+      let msg; try { msg = JSON.parse(txt); } catch { return; }
+      this.onServer(msg);
+    };
+    ws.onclose = ev => {
+      if (this.closed || ws !== this.ws) return;
+      const why = ev.reason ? ev.reason : ('mã ' + ev.code);
+      if (this.ending){ this.stop(); return; }
+      if (this.everReady && this.retries < 3 && ev.code !== 1008){
+        this.retries++;
+        this.stopPlayback();
+        setState('connecting', 'Đang nối lại…', 'Mạng chập chờn, chờ vài giây.');
+        setTimeout(() => { if (!this.closed) this.connect(); }, 1200 * this.retries);
+        return;
+      }
+      this.stop('Mất kết nối: ' + why);
+    };
+  }
+  onMic({ pcm }){
+    if (!this.ready || !this.ws || this.ws.readyState !== 1) return;
+    this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: bufToB64(pcm), mimeType: 'audio/pcm;rate=16000' } } }));
+  }
+  onServer(msg){
+    if (msg.setupComplete){
+      this.ready = true;
+      if (!this.everReady){
+        this.everReady = true;
+        setState('listen', 'Đang nghe', 'Cứ nói tự nhiên. Có thể nói chen khi trợ lý đang nói.');
+        this.ws.send(JSON.stringify({ realtimeInput: { text: this.firstText || 'Bắt đầu.' } }));
+      } else {
+        setState('listen', 'Đã nối lại', 'Cứ nói tiếp.');
+        if (!this.handle) this.ws.send(JSON.stringify({ realtimeInput: { text: 'Kết nối vừa bị gián đoạn, tiếp tục ngắn gọn.' } }));
+      }
+      return;
+    }
+    if (msg.sessionResumptionUpdate){
+      const u = msg.sessionResumptionUpdate;
+      if (u.resumable && u.newHandle) this.handle = u.newHandle;
+    }
+    if (msg.toolCall){
+      const responses = (msg.toolCall.functionCalls || []).map(fc => ({ id: fc.id, name: fc.name, response: handleTool(fc) }));
+      this.ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+    }
+    const sc = msg.serverContent;
+    if (!sc) return;
+    if (sc.interrupted){ this.stopPlayback(); this.aiOpen = false; }
+    if (sc.inputTranscription && sc.inputTranscription.text){
+      if (!this.userOpen){ this.userOpen = true; this.heardText = ''; }
+      this.heardText += sc.inputTranscription.text;
+      showHeard(this.heardText.trim());
+      this.retries = 0;
+    }
+    if (sc.modelTurn && sc.modelTurn.parts){
+      for (const p of sc.modelTurn.parts){
+        if (p.inlineData && p.inlineData.data && String(p.inlineData.mimeType || 'audio').startsWith('audio')) this.play(p.inlineData.data);
+      }
+    }
+    if (sc.outputTranscription && sc.outputTranscription.text){
+      this.userOpen = false;
+      if (!this.aiOpen){ this.aiOpen = true; this.sayText = ''; }
+      this.sayText += sc.outputTranscription.text;
+      showSay(this.sayText.trim());
+    }
+    if (sc.turnComplete){ this.aiOpen = false; this.userOpen = false; }
+  }
+  play(b64){
+    const i16 = b64ToInt16(b64);
+    const f32 = new Float32Array(i16.length);
+    for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+    const buf = this.outCtx.createBuffer(1, f32.length, 24000);
+    buf.copyToChannel(f32, 0);
+    const s = this.outCtx.createBufferSource();
+    s.buffer = buf; s.connect(this.outCtx.destination);
+    const now = this.outCtx.currentTime;
+    this.nextTime = Math.max(this.nextTime, now + 0.03);
+    s.start(this.nextTime); this.nextTime += buf.duration;
+    this.sources.add(s);
+    if (this.sources.size === 1) setState('speak', 'Trợ lý đang nói', '');
+    s.onended = () => {
+      this.sources.delete(s);
+      if (this.sources.size === 0 && !this.closed){
+        if (this.ending){ clearTimeout(this.endTimer); this.endTimer = setTimeout(() => this.stop(), 600); return; }
+        setState('listen', 'Đang nghe', ''); vibrate(30);
+      }
+    };
+  }
+  stopPlayback(){
+    this.sources.forEach(s => { try { s.onended = null; s.stop(); } catch {} });
+    this.sources.clear(); this.nextTime = 0;
+    if (!this.closed) setState('listen', 'Đang nghe', '');
+  }
+  sendText(t){
+    if (this.ws && this.ws.readyState === 1 && this.ready){
+      this.stopPlayback();
+      showHeard(t);
+      this.ws.send(JSON.stringify({ realtimeInput: { text: t } }));
+      return true;
+    }
+    return false;
+  }
+  stop(reason){
+    if (this.closed) return; this.closed = true;
+    clearTimeout(this.endTimer);
+    try { this.ws && this.ws.close(); } catch {}
+    try { this.node && this.node.disconnect(); } catch {}
+    try { this.stream && this.stream.getTracks().forEach(t => t.stop()); } catch {}
+    this.sources.forEach(s => { try { s.onended = null; s.stop(); } catch {} });
+    this.sources.clear();
+    try { this.inCtx && this.inCtx.close(); this.outCtx && this.outCtx.close(); } catch {}
+    try { this.wake && this.wake.release(); } catch {}
+    B('live', { on: false });
+    setState('off', reason ? 'Đã dừng' : 'Chạm để nói chuyện', reason || '');
+    session = null;
+  }
+}
+
+async function startSession(firstText){
+  if (session) return;
+  cfg = B('config.get');
+  if (!cfg.key){ show('vSet'); $('key').focus(); return; }
+  if (B('rec.state').active){ setState('off', 'Đang ghi âm', 'Dừng ghi âm trong tab Sổ ghi trước khi nói chuyện.'); return; }
+  if (!navigator.mediaDevices || !window.AudioWorkletNode){
+    setState('off', 'Máy chưa hỗ trợ', 'Cập nhật "Android System WebView" trong CH Play rồi mở lại app.'); return;
+  }
+  session = new Session(firstText);
+  try { await session.start(); }
+  catch (err){
+    const s = session; session = null;
+    if (s){ s.closed = true; try { s.stream && s.stream.getTracks().forEach(t => t.stop()); } catch {} }
+    B('live', { on: false });
+    const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+    setState('off', denied ? 'Chưa có quyền micro' : 'Không khởi động được',
+      denied ? 'Vào tab Cài đặt → "Cấp các quyền cơ bản".' : String(err && err.message || err));
+  }
+}
+big.onclick = () => { if (session) session.stop(); else startSession(); };
+$('askForm').onsubmit = e => {
+  e.preventDefault();
+  const t = $('askText').value.trim();
+  if (!t) return;
+  $('askText').value = ''; $('askText').blur();
+  if (session){ if (!session.sendText(t)) $('substatus').textContent = 'Chờ kết nối xong rồi gửi lại.'; }
+  else { showHeard(t); startSession(t); }
+};
+
+// ---------- sổ ghi ----------
+let logKind = '';
+$('logChips').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  logKind = b.dataset.k;
+  [...$('logChips').children].forEach(x => x.classList.toggle('on', x === b));
+  renderLog();
+});
+function renderRecBtn(){
+  const st = B('rec.state');
+  $('recBadge').classList.toggle('on', !!st.active);
+  $('recBadge').textContent = st.kind === 'call' ? '● Đang ghi cuộc gọi' : '● Đang ghi âm';
+  const nb = $('noteBtn');
+  nb.classList.toggle('rec', st.active && st.kind === 'note');
+  nb.textContent = st.active && st.kind === 'note' ? 'Dừng và lưu ghi chú' : 'Ghi âm ghi chú';
+  nb.disabled = st.active && st.kind === 'call';
+}
+$('noteBtn').onclick = () => {
+  const st = B('rec.state');
+  if (st.active && st.kind === 'note'){ B('note.stop'); }
+  else {
+    if (session) session.stop();
+    const r = B('note.start');
+    if (!r.ok) alertLine('Chưa ghi âm được. Kiểm tra quyền Micro trong tab Cài đặt.');
+  }
+  setTimeout(() => { renderRecBtn(); renderLog(); }, 300);
+};
+$('dailyBtn').onclick = () => { B('daily.run'); alertLine('Đang tổng hợp, kết quả sẽ hiện trong danh sách sau ít phút.'); };
+function alertLine(t){
+  const l = $('logList');
+  const e = el('div', 'hint', t); e.style.margin = '0 0 10px';
+  l.insertBefore(e, l.firstChild);
+  setTimeout(() => e.remove(), 6000);
+}
+function renderLog(){
+  renderRecBtn();
+  const list = B('records', { kind: logKind, limit: 150 }) || [];
+  const box = $('logList'); box.textContent = '';
+  if (!list.length){
+    box.appendChild(el('div', 'empty', 'Chưa có bản ghi nào. Sau mỗi cuộc gọi, app sẽ tự chép lời và lưu vào đây.'));
+    return;
+  }
+  list.forEach(r => {
+    const b = el('button', 'rec');
+    b.appendChild(el('div', 't', r.title || RKIND[r.kind] || 'Bản ghi'));
+    const m = el('div', 'm');
+    m.appendChild(el('span', 'tag', RKIND[r.kind] || r.kind));
+    if (r.status === 'error') m.appendChild(el('span', 'tag err', 'Lỗi'));
+    else if (r.status !== 'done') m.appendChild(el('span', 'tag wait', 'Đang xử lý'));
+    m.appendChild(document.createTextNode(fmtTs(r.ts) + (r.dur ? ' · ' + fmtDur(r.dur) : '') + (r.contact ? ' · ' + r.contact : '')));
+    b.appendChild(m);
+    const s = r.status === 'error' ? r.err : r.summary;
+    if (s) b.appendChild(el('div', 's', s));
+    b.onclick = () => openDetail(r.id);
+    box.appendChild(b);
+  });
+}
+
+// ---------- chi tiết bản ghi ----------
+let detailId = 0;
+function itemRow(i, onChange){
+  const row = el('div', 'item' + (i.done ? ' done' : ''));
+  const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!i.done;
+  cb.onchange = () => { B('item.done', { id: i.id, done: cb.checked }); onChange(); };
+  row.appendChild(cb);
+  const x = el('div', 'x', i.text);
+  const meta = [KIND[i.kind] || i.kind, i.person, i.due ? 'hạn ' + fmtDue(i.due) : ''].filter(Boolean).join(' · ');
+  x.appendChild(el('div', 'd', meta));
+  row.appendChild(x);
+  const del = el('button', 'del', '×'); del.setAttribute('aria-label', 'Xóa mục');
+  del.onclick = () => {
+    if (!del.dataset.armed){ del.dataset.armed = '1'; del.textContent = 'Xóa?'; setTimeout(() => { del.dataset.armed = ''; del.textContent = '×'; }, 2500); return; }
+    B('item.del', { id: i.id }); onChange();
+  };
+  row.appendChild(del);
+  return row;
+}
+function openDetail(id){
+  const r = B('record', { id });
+  if (!r || !r.id) return;
+  detailId = id;
+  $('dTitle').textContent = r.title || RKIND[r.kind] || 'Bản ghi';
+  const b = $('dBody'); b.textContent = '';
+  b.appendChild(el('div', 'hint', (RKIND[r.kind] || r.kind) + ' · ' + fmtTs(r.ts) + (r.dur ? ' · ' + fmtDur(r.dur) : '') + (r.contact ? ' · ' + r.contact : '')));
+  if (r.status === 'error'){
+    const n = el('div', 'note', 'Chưa xử lý được: ' + (r.err || 'lỗi không rõ'));
+    b.appendChild(n);
+  } else if (r.status !== 'done'){
+    b.appendChild(el('div', 'note', 'Đang chép lời và rút thông tin…'));
+  }
+  if (r.hasAudio){
+    const au = el('audio'); au.controls = true; au.preload = 'none'; au.src = 'audio/' + r.id;
+    b.appendChild(au);
+  }
+  if (r.summary){ b.appendChild(el('h2', 'sec', 'Tóm tắt')); b.appendChild(el('div', 'para', r.summary)); }
+  if (r.items && r.items.length){
+    b.appendChild(el('h2', 'sec', 'Các mục rút ra'));
+    r.items.forEach(i => b.appendChild(itemRow(i, () => openDetail(id))));
+  }
+  if (r.transcript){ b.appendChild(el('h2', 'sec', 'Lời thoại')); b.appendChild(el('div', 'transcript', r.transcript)); }
+  const bar = el('div', 'bar'); bar.style.marginTop = '20px';
+  if (r.status === 'error' && r.hasAudio){
+    const again = el('button', 'btn primary', 'Thử xử lý lại');
+    again.onclick = () => { B('record.retry', { id }); setTimeout(() => openDetail(id), 400); };
+    bar.appendChild(again);
+  }
+  const del = el('button', 'btn danger', 'Xóa bản ghi');
+  del.onclick = () => {
+    if (!del.dataset.armed){ del.dataset.armed = '1'; del.textContent = 'Chạm lần nữa để xóa hẳn'; return; }
+    B('record.del', { id }); closeDetail(); renderLog();
+  };
+  bar.appendChild(del);
+  b.appendChild(bar);
+  $('detail').classList.add('on');
+}
+function closeDetail(){ $('detail').classList.remove('on'); detailId = 0; $('dBody').textContent = ''; }
+$('dClose').onclick = closeDetail;
+
+// ---------- việc ----------
+function renderTasks(){
+  const all = B('items', { open: !$('showDone').checked, limit: 300 }) || [];
+  const box = $('taskList'); box.textContent = '';
+  if (!all.length){ box.appendChild(el('div', 'empty', 'Chưa có mục nào. Nói với trợ lý "nhớ giúp anh…" hoặc thêm ở trên.')); return; }
+  ['task', 'appointment', 'commitment', 'info'].forEach(k => {
+    const part = all.filter(i => i.kind === k);
+    if (!part.length) return;
+    box.appendChild(el('h2', 'sec', KIND[k] + ' (' + part.length + ')'));
+    part.forEach(i => box.appendChild(itemRow(i, renderTasks)));
+  });
+}
+$('showDone').onchange = renderTasks;
+$('addBtn').onclick = () => {
+  const text = $('addText').value.trim();
+  if (!text) return;
+  B('item.add', { kind: $('addKind').value, text, due: $('addDue').value || '' });
+  $('addText').value = ''; $('addDue').value = '';
+  renderTasks();
+};
+
+// ---------- cài đặt ----------
+const PERMS = [
+  ['mic', 'Micro', 'Để nói chuyện với trợ lý và ghi âm.', null],
+  ['a11y', 'Trợ năng (ghi âm cuộc gọi)', 'Bắt buộc để thu được micro trong lúc đang gọi điện.', 'a11y'],
+  ['notif', 'Đọc thông báo', 'Để lưu tin nhắn đến và nhận biết cuộc gọi Zalo, Messenger.', 'notif'],
+  ['callLog', 'Nhật ký cuộc gọi', 'Để biết cuộc gọi vừa ghi là với ai.', null],
+  ['calendar', 'Lịch', 'Để đưa lịch hôm nay vào bản tổng hợp.', null],
+  ['post', 'Hiện thông báo', 'Báo khi đang ghi âm và khi đã lưu xong.', null]
+];
+function renderPerms(){
+  const p = B('perms.get');
+  const box = $('perms'); box.textContent = '';
+  PERMS.forEach(([k, name, why, open]) => {
+    const row = el('div', 'perm');
+    row.appendChild(el('div', 'dot' + (p[k] ? ' ok' : '')));
+    const x = el('div', 'x'); x.appendChild(el('b', '', name)); x.appendChild(el('span', '', why));
+    row.appendChild(x);
+    if (open && !p[k]){
+      const b = el('button', 'btn', 'Mở');
+      b.onclick = () => B('open', { what: open });
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  });
+}
+function renderSettings(){
+  cfg = B('config.get');
+  renderPerms();
+  $('key').value = cfg.key || ''; $('name').value = cfg.name || '';
+  $('liveModel').value = cfg.liveModel || ''; $('textModel').value = cfg.textModel || '';
+  $('silence').value = cfg.silence || 900;
+  $('autoRecord').checked = !!cfg.autoRecord; $('voip').checked = !!cfg.voip; $('daily').checked = !!cfg.daily;
+  $('dailyTime').value = cfg.dailyTime || '21:00';
+}
+$('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800); };
+$('openAuto').onclick = () => B('open', { what: 'autostart' });
+$('openBattery').onclick = () => B('open', { what: 'battery' });
+$('openApp').onclick = () => B('open', { what: 'app' });
+$('getKey').onclick = () => { if (native) B('openUrl', { url: 'https://aistudio.google.com/apikey' }); else window.open('https://aistudio.google.com/apikey', '_blank'); };
+$('saveSet').onclick = () => {
+  B('config.set', {
+    key: $('key').value.replace(/\s+/g, ''), name: $('name').value.trim(),
+    liveModel: $('liveModel').value.trim() || 'gemini-3.8-live', textModel: $('textModel').value.trim() || 'gemini-3.7-flash',
+    silence: Math.max(400, Math.min(4000, parseInt($('silence').value, 10) || 900)),
+    autoRecord: $('autoRecord').checked, voip: $('voip').checked, daily: $('daily').checked,
+    dailyTime: $('dailyTime').value || '21:00'
+  });
+  cfg = B('config.get');
+  const b = $('saveSet'); b.textContent = 'Đã lưu ✓';
+  setTimeout(() => { b.textContent = 'Lưu cài đặt'; }, 1500);
+};
+$('wipe').onclick = () => {
+  const w = $('wipe');
+  if (!w.dataset.armed){ w.dataset.armed = '1'; w.textContent = 'Chạm lần nữa để xóa hẳn'; setTimeout(() => { w.dataset.armed = ''; w.textContent = 'Xóa toàn bộ dữ liệu'; }, 4000); return; }
+  B('wipe'); w.dataset.armed = ''; w.textContent = 'Đã xóa';
+};
+
+// ---------- sự kiện từ Android ----------
+window.onNative = what => {
+  if (what === 'rec'){ renderRecBtn(); }
+  if (what === 'records'){
+    if ($('vLog').classList.contains('on')) renderLog();
+    if ($('vTasks').classList.contains('on')) renderTasks();
+    if (detailId) openDetail(detailId);
+  }
+  if (what === 'perms' && $('vSet').classList.contains('on')) renderPerms();
+};
+window.onAndroidBack = () => {
+  if ($('detail').classList.contains('on')){ closeDetail(); return true; }
+  if (!$('vTalk').classList.contains('on')){ show('vTalk'); return true; }
+  return false;
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') renderRecBtn();
+});
+
+renderRecBtn();
+if (!cfg.key) setState('off', 'Cần cài đặt lần đầu', 'Vào tab Cài đặt: cấp quyền và dán Gemini API key.');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,347 @@
+package vn.troly.app;
+
+import android.Manifest;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.PowerManager;
+import android.provider.CalendarContract;
+import android.provider.CallLog;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Phần "bộ não" chạy nền: chép lời ghi âm, rút thông tin, tổng hợp cuối ngày. */
+final class Brain {
+    private static final ExecutorService EX = Executors.newSingleThreadExecutor();
+
+    private Brain() {}
+
+    private static String fmt(String p, long ts) {
+        return new SimpleDateFormat(p, new Locale("vi", "VN")).format(new Date(ts));
+    }
+
+    private static boolean granted(Context c, String perm) {
+        return c.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // ---------- sau khi thu âm ----------
+
+    static void onRecorded(final Context c, final String kind, final File f, final long startTs,
+                           final long dur, final int peak, final String voipApp) {
+        final Db db = Db.get(c);
+        final boolean call = "call".equals(kind);
+        String title = call ? "Cuộc gọi " + fmt("HH:mm dd/MM", startTs) : "Ghi chú " + fmt("HH:mm dd/MM", startTs);
+        String contact = voipApp == null ? "" : "qua " + voipApp;
+        if (peak < 250) {
+            f.delete();
+            db.addRecord(kind, startTs, dur, contact, title, "", "", "error",
+                    "Bản ghi toàn im lặng: máy không cho app thu micro lúc này. Kiểm tra quyền Micro và dịch vụ Trợ năng trong Cài đặt.");
+            MainActivity.notifyJs("records");
+            return;
+        }
+        final long id = db.addRecord(kind, startTs, dur, contact, title, "", f.getAbsolutePath(), "pending", "");
+        MainActivity.notifyJs("records");
+        EX.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (call && voipApp == null) {
+                    try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
+                    fillFromCallLog(c, id, startTs);
+                }
+                process(c, id);
+            }
+        });
+    }
+
+    /** Lấy tên/số của cuộc gọi vừa xong từ nhật ký cuộc gọi. */
+    private static void fillFromCallLog(Context c, long id, long startTs) {
+        if (!granted(c, Manifest.permission.READ_CALL_LOG)) return;
+        Cursor cur = null;
+        try {
+            cur = c.getContentResolver().query(CallLog.Calls.CONTENT_URI,
+                    new String[]{CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE},
+                    CallLog.Calls.DATE + ">=?", new String[]{String.valueOf(startTs - 120000L)},
+                    CallLog.Calls.DATE + " DESC");
+            if (cur != null && cur.moveToFirst()) {
+                String num = cur.getString(0), name = cur.getString(1);
+                int type = cur.getInt(2);
+                String dir = type == CallLog.Calls.OUTGOING_TYPE ? "gọi đi" : "gọi đến";
+                ContentValues v = new ContentValues();
+                v.put("number", num == null ? "" : num);
+                v.put("contact", ((name == null || name.isEmpty()) ? (num == null ? "" : num) : name) + " (" + dir + ")");
+                Db.get(c).updateRecord(id, v);
+            }
+        } catch (Exception e) {
+            // không đọc được nhật ký thì bỏ qua
+        } finally {
+            if (cur != null) cur.close();
+        }
+    }
+
+    // ---------- xử lý một bản ghi ----------
+
+    static void kick(final Context ctx) {
+        final Context c = ctx.getApplicationContext();
+        EX.execute(new Runnable() {
+            @Override
+            public void run() {
+                List<long[]> p = Db.get(c).pending();
+                for (long[] r : p) process(c, r[0]);
+                Db.get(c).purge();
+            }
+        });
+    }
+
+    static void retry(final Context ctx, final long id) {
+        final Context c = ctx.getApplicationContext();
+        EX.execute(new Runnable() {
+            @Override
+            public void run() { process(c, id); }
+        });
+    }
+
+    private static void process(Context c, long id) {
+        Db db = Db.get(c);
+        JSONObject rec = db.record(id);
+        String path = db.audioPath(id);
+        if (rec.length() == 0 || path == null || path.isEmpty() || "done".equals(rec.optString("status"))) return;
+        File f = new File(path);
+        ContentValues v = new ContentValues();
+        if (!f.exists()) {
+            v.put("status", "error"); v.put("err", "Không còn file ghi âm"); v.put("audio", "");
+            db.updateRecord(id, v);
+            return;
+        }
+        PowerManager.WakeLock wl = ((PowerManager) c.getSystemService(Context.POWER_SERVICE))
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "troly:process");
+        wl.acquire(6 * 60 * 1000L);
+        try {
+            v.put("status", "processing");
+            db.updateRecord(id, v);
+            db.bumpTries(id);
+            MainActivity.notifyJs("records");
+
+            boolean call = "call".equals(rec.optString("kind"));
+            long ts = rec.optLong("ts");
+            String who = Cfg.owner(c);
+            StringBuilder p = new StringBuilder();
+            p.append("Bạn là thư ký riêng của ").append(who).append(". Đây là bản ghi âm ");
+            if (call) {
+                p.append("một cuộc gọi điện thoại của ").append(who);
+                if (!rec.optString("contact").isEmpty()) p.append(" với ").append(rec.optString("contact"));
+                p.append(". Ghi âm thu bằng micro của điện thoại, nên giọng ").append(who)
+                 .append(" rõ, còn giọng đầu bên kia có thể nhỏ hoặc không nghe được.");
+            } else {
+                p.append("một ghi chú bằng giọng nói của ").append(who).append(" (có thể là cuộc họp hoặc trao đổi trực tiếp).");
+            }
+            p.append("\nThời điểm ghi: ").append(fmt("EEEE, dd/MM/yyyy HH:mm", ts)).append(".\n\n")
+             .append("Hãy nghe kỹ và trả về MỘT đối tượng JSON:\n")
+             .append("{\"empty\": false,\n")
+             .append(" \"title\": \"tiêu đề ngắn dưới 10 từ nêu nội dung chính\",\n")
+             .append(" \"summary\": \"tóm tắt 2-5 câu: ai, việc gì, kết luận gì\",\n")
+             .append(" \"transcript\": \"lời thoại, mỗi lượt một dòng, ghi 'Tôi:' cho ").append(who)
+             .append(" và 'Bên kia:' cho người còn lại\",\n")
+             .append(" \"items\": [{\"kind\": \"task|appointment|commitment|info\", \"text\": \"...\", \"person\": \"...\", \"due\": \"...\"}]}\n\n")
+             .append("Quy tắc cho items:\n")
+             .append("- task: việc ").append(who).append(" cần làm. appointment: lịch hẹn, cuộc họp có thời gian. ")
+             .append("commitment: điều người khác hứa hoặc phải làm cho ").append(who)
+             .append(". info: thông tin đáng nhớ (con số, giá, địa chỉ, số điện thoại, mã, quyết định).\n")
+             .append("- text viết đủ ý để đọc riêng vẫn hiểu. person là người liên quan, không có thì để rỗng.\n")
+             .append("- due dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, tính từ thời điểm ghi (ví dụ 'mai', 'thứ sáu này'); không có hạn thì để rỗng.\n")
+             .append("- Chỉ ghi điều thực sự nghe được. Không suy đoán, không bịa. Đoạn nghe không rõ ghi [không rõ].\n")
+             .append("- Nếu không có tiếng nói nào nghe được, trả về {\"empty\": true}.\n")
+             .append("Viết bằng tiếng Việt có dấu.");
+
+            JSONObject o = Gemini.parseObject(Gemini.generate(c, p.toString(), f));
+            v = new ContentValues();
+            if (o.optBoolean("empty")) {
+                v.put("status", "done");
+                v.put("summary", "Không nghe được nội dung trong bản ghi này.");
+            } else {
+                String title = o.optString("title").trim();
+                if (!title.isEmpty()) v.put("title", title);
+                v.put("summary", o.optString("summary").trim());
+                v.put("transcript", o.optString("transcript").trim());
+                v.put("status", "done");
+                String person = rec.optString("contact").replaceAll("\\s*\\((gọi đi|gọi đến)\\)$", "");
+                JSONArray items = o.optJSONArray("items");
+                if (items != null) {
+                    for (int i = 0; i < items.length() && i < 30; i++) {
+                        JSONObject it = items.optJSONObject(i);
+                        if (it == null) continue;
+                        String ps = it.optString("person").trim();
+                        db.addItem(id, it.optString("kind"), it.optString("text"), ps.isEmpty() ? person : ps, it.optString("due"), ts);
+                    }
+                }
+                Notif.show(c, Notif.ID_SAVED, "Đã lưu: " + (title.isEmpty() ? rec.optString("title") : title),
+                        o.optString("summary").trim(), false);
+            }
+            v.put("err", "");
+            db.updateRecord(id, v);
+        } catch (Exception e) {
+            v = new ContentValues();
+            v.put("status", "error");
+            v.put("err", e.getMessage() == null ? "Lỗi không rõ" : e.getMessage());
+            db.updateRecord(id, v);
+        } finally {
+            try { if (wl.isHeld()) wl.release(); } catch (Exception ignored) { }
+            MainActivity.notifyJs("records");
+        }
+    }
+
+    // ---------- tổng hợp cuối ngày ----------
+
+    static void runDaily(final Context ctx, final boolean manual) {
+        final Context c = ctx.getApplicationContext();
+        EX.execute(new Runnable() {
+            @Override
+            public void run() { daily(c, manual); }
+        });
+    }
+
+    private static long startOfDay() {
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
+        return cal.getTimeInMillis();
+    }
+
+    private static void daily(Context c, boolean manual) {
+        Db db = Db.get(c);
+        long day = startOfDay(), now = System.currentTimeMillis();
+        String who = Cfg.owner(c);
+        StringBuilder d = new StringBuilder();
+        int n = 0;
+
+        JSONArray msgs = db.messages(day, null, 150);
+        d.append("# Tin nhắn nhận được\n");
+        for (int i = msgs.length() - 1; i >= 0; i--) {
+            JSONObject m = msgs.optJSONObject(i);
+            String t = m.optString("text").replace('\n', ' ');
+            if (t.length() > 220) t = t.substring(0, 220) + "…";
+            d.append("- ").append(fmt("HH:mm", m.optLong("ts"))).append(" [").append(m.optString("app")).append("] ")
+             .append(m.optString("sender")).append(": ").append(t).append('\n');
+            n++;
+        }
+
+        d.append("\n# Cuộc gọi và ghi chú đã ghi âm\n");
+        JSONArray recs = db.records("", 60);
+        for (int i = recs.length() - 1; i >= 0; i--) {
+            JSONObject r = recs.optJSONObject(i);
+            if (r.optLong("ts") < day || "daily".equals(r.optString("kind")) || !"done".equals(r.optString("status"))) continue;
+            d.append("- ").append(fmt("HH:mm", r.optLong("ts"))).append(' ').append(r.optString("title"));
+            if (!r.optString("contact").isEmpty()) d.append(" (").append(r.optString("contact")).append(')');
+            d.append(": ").append(r.optString("summary")).append('\n');
+            n++;
+        }
+
+        if (granted(c, Manifest.permission.READ_CALL_LOG)) {
+            d.append("\n# Nhật ký cuộc gọi\n");
+            Cursor cur = null;
+            try {
+                cur = c.getContentResolver().query(CallLog.Calls.CONTENT_URI,
+                        new String[]{CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION},
+                        CallLog.Calls.DATE + ">=?", new String[]{String.valueOf(day)}, CallLog.Calls.DATE + " ASC");
+                int k = 0;
+                while (cur != null && cur.moveToNext() && k++ < 60) {
+                    String name = cur.getString(1);
+                    int type = cur.getInt(2);
+                    String kind = type == CallLog.Calls.OUTGOING_TYPE ? "gọi đi" : type == CallLog.Calls.MISSED_TYPE ? "nhỡ" : "gọi đến";
+                    d.append("- ").append(fmt("HH:mm", cur.getLong(3))).append(' ').append(kind).append(": ")
+                     .append(name == null || name.isEmpty() ? cur.getString(0) : name)
+                     .append(" (").append(cur.getLong(4)).append("s)\n");
+                    n++;
+                }
+            } catch (Exception e) {
+                // bỏ qua
+            } finally {
+                if (cur != null) cur.close();
+            }
+        }
+
+        if (granted(c, Manifest.permission.READ_CALENDAR)) {
+            d.append("\n# Lịch hôm nay và ngày mai\n");
+            Cursor cur = null;
+            try {
+                Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
+                ContentUris.appendId(b, day);
+                ContentUris.appendId(b, day + 2 * 86400000L);
+                cur = c.getContentResolver().query(b.build(),
+                        new String[]{CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.EVENT_LOCATION},
+                        null, null, CalendarContract.Instances.BEGIN + " ASC");
+                int k = 0;
+                while (cur != null && cur.moveToNext() && k++ < 40) {
+                    d.append("- ").append(fmt("dd/MM HH:mm", cur.getLong(1))).append(' ').append(cur.getString(0));
+                    String loc = cur.getString(2);
+                    if (loc != null && !loc.isEmpty()) d.append(" @ ").append(loc);
+                    d.append('\n');
+                    n++;
+                }
+            } catch (Exception e) {
+                // bỏ qua
+            } finally {
+                if (cur != null) cur.close();
+            }
+        }
+
+        d.append("\n# Việc đang mở từ trước\n");
+        JSONArray open = db.items("task", true, 30);
+        for (int i = 0; i < open.length(); i++) d.append("- ").append(open.optJSONObject(i).optString("text")).append('\n');
+
+        if (n == 0) {
+            if (manual) {
+                db.addRecord("daily", now, 0, "", "Tổng hợp ngày " + fmt("dd/MM", now),
+                        "Hôm nay chưa có tin nhắn, cuộc gọi hay lịch nào được ghi nhận.", "", "done", "");
+                MainActivity.notifyJs("records");
+            }
+            return;
+        }
+
+        String prompt = "Bạn là thư ký riêng của " + who + ". Dưới đây là dữ liệu trong ngày " + fmt("EEEE, dd/MM/yyyy", now)
+                + ". Trả về MỘT đối tượng JSON:\n"
+                + "{\"summary\": \"3-6 câu tóm tắt ngày hôm nay\",\n"
+                + " \"done\": [\"việc đã xong trong ngày\"],\n"
+                + " \"todo\": [{\"text\": \"việc còn phải làm, viết đủ ý\", \"person\": \"người liên quan hoặc rỗng\", \"due\": \"YYYY-MM-DD hoặc rỗng\"}]}\n"
+                + "Quy tắc: chỉ dựa trên dữ liệu bên dưới, không bịa. Không lặp lại việc đã có trong mục 'Việc đang mở từ trước'. "
+                + "Bỏ qua quảng cáo, mã OTP, tin tự động. Viết tiếng Việt có dấu.\n\n" + d;
+        try {
+            JSONObject o = Gemini.parseObject(Gemini.generate(c, prompt, null));
+            StringBuilder sum = new StringBuilder(o.optString("summary").trim());
+            JSONArray done = o.optJSONArray("done");
+            if (done != null && done.length() > 0) {
+                sum.append("\n\nĐã làm:");
+                for (int i = 0; i < done.length(); i++) sum.append("\n• ").append(done.optString(i));
+            }
+            long id = db.addRecord("daily", now, 0, "", "Tổng hợp ngày " + fmt("dd/MM", now), sum.toString(), "", "done", "");
+            JSONArray todo = o.optJSONArray("todo");
+            int added = 0;
+            if (todo != null) {
+                for (int i = 0; i < todo.length() && i < 25; i++) {
+                    JSONObject t = todo.optJSONObject(i);
+                    if (t == null || t.optString("text").trim().isEmpty() || db.hasOpenItem(t.optString("text"))) continue;
+                    db.addItem(id, "task", t.optString("text"), t.optString("person"), t.optString("due"), now);
+                    added++;
+                }
+            }
+            Notif.show(c, Notif.ID_DAILY, "Tổng hợp ngày " + fmt("dd/MM", now),
+                    o.optString("summary").trim() + (added > 0 ? "\n" + added + " việc mới cần làm." : ""), false);
+        } catch (Exception e) {
+            db.addRecord("daily", now, 0, "", "Tổng hợp ngày " + fmt("dd/MM", now), "", "", "error",
+                    e.getMessage() == null ? "Lỗi không rõ" : e.getMessage());
+        }
+        MainActivity.notifyJs("records");
+    }
+}

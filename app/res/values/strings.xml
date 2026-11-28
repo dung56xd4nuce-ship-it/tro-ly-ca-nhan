@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Trợ Lý Cá Nhân</string>
+  <string name="a11y_label">Trợ Lý Cá Nhân: ghi âm cuộc gọi</string>
+  <string name="notif_label">Trợ Lý Cá Nhân: lưu tin nhắn đến</string>
+  <string name="a11y_desc">Cho phép Trợ Lý Cá Nhân thu âm bằng micro trong lúc bạn đang gọi điện, để chép lại và lưu nội dung cuộc gọi. Dịch vụ không đọc nội dung màn hình và không thao tác thay bạn.</string>
+</resources>

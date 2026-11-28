@@ -1,0 +1,31 @@
+package vn.troly.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Cài đặt của app, lưu riêng trên máy. */
+final class Cfg {
+    static final String DEF_LIVE = "gemini-3.8-live";
+    static final String DEF_TEXT = "gemini-3.7-flash";
+
+    private Cfg() {}
+
+    static SharedPreferences sp(Context c) {
+        return c.getApplicationContext().getSharedPreferences("cfg", Context.MODE_PRIVATE);
+    }
+
+    static String key(Context c) { return sp(c).getString("key", ""); }
+    static String name(Context c) { return sp(c).getString("name", ""); }
+    static String liveModel(Context c) { return sp(c).getString("liveModel", DEF_LIVE); }
+    static String textModel(Context c) { return sp(c).getString("textModel", DEF_TEXT); }
+    static boolean autoRecord(Context c) { return sp(c).getBoolean("autoRecord", true); }
+    static boolean voip(Context c) { return sp(c).getBoolean("voip", true); }
+    static boolean daily(Context c) { return sp(c).getBoolean("daily", true); }
+    static String dailyTime(Context c) { return sp(c).getString("dailyTime", "21:00"); }
+    static int silence(Context c) { return sp(c).getInt("silence", 900); }
+
+    static String owner(Context c) {
+        String n = name(c);
+        return n.isEmpty() ? "chủ máy" : n;
+    }
+}
