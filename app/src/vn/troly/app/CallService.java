@@ -31,6 +31,7 @@ public class CallService extends AccessibilityService {
         };
         am.addOnModeChangedListener(getMainExecutor(), listener);
         Daily.schedule(this);
+        Reminders.rescheduleAll(this);
         Brain.kick(this);
         check();
         MainActivity.notifyJs("perms");

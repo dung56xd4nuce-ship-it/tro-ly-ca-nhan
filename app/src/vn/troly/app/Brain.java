@@ -183,7 +183,10 @@ final class Brain {
                         JSONObject it = items.optJSONObject(i);
                         if (it == null) continue;
                         String ps = it.optString("person").trim();
-                        db.addItem(id, it.optString("kind"), it.optString("text"), ps.isEmpty() ? person : ps, it.optString("due"), ts);
+                        String kd = it.optString("kind"), due = it.optString("due");
+                        long rAt = Cfg.autoRemind(c) ? Reminders.auto(kd, due) : 0;
+                        long iid = db.addItem(id, kd, it.optString("text"), ps.isEmpty() ? person : ps, due, ts, rAt);
+                        if (iid > 0 && rAt > 0) Reminders.schedule(c, iid, rAt);
                     }
                 }
                 Notif.show(c, Notif.ID_SAVED, "Đã lưu: " + (title.isEmpty() ? rec.optString("title") : title),

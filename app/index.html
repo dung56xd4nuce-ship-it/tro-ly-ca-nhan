@@ -154,6 +154,8 @@
       <option value="info">Thông tin</option>
     </select>
     <input id="addDue" type="date">
+    <input class="full" id="addTime" type="time" aria-label="Giờ nhắc">
+    <div class="hint full" style="margin-top:0">Chọn cả ngày và giờ thì đến giờ máy sẽ đổ chuông và đọc lời nhắc.</div>
     <button class="btn primary full" id="addBtn">Thêm</button>
   </div>
   <label class="sw"><input type="checkbox" id="showDone"> Hiện cả mục đã xong</label>
@@ -168,6 +170,11 @@
     <button class="btn" id="openAuto">Tự khởi chạy (Xiaomi)</button>
     <button class="btn" id="openBattery">Pin: không hạn chế</button>
   </div>
+  <div class="bar">
+    <button class="btn" id="openMiui">Quyền khác (Xiaomi)</button>
+    <button class="btn" id="testRemind">Thử nhắc sau 10 giây</button>
+  </div>
+  <div class="hint">Trong "Quyền khác (Xiaomi)" bật: <b>Hiện trên màn hình khóa</b> và <b>Mở cửa sổ mới khi chạy nền</b>, để màn hình nhắc việc bật lên được. Bấm "Thử nhắc", khóa màn hình và chờ 10 giây để kiểm tra.</div>
   <div class="hint">Nếu máy không cho bật Trợ năng: bấm "Thông tin ứng dụng" bên dưới → dấu ⋮ góc trên → "Cho phép cài đặt bị hạn chế", rồi bật lại.</div>
   <div class="bar"><button class="btn" id="openApp">Thông tin ứng dụng</button></div>
 
@@ -192,6 +199,11 @@
   <label class="sw"><input type="checkbox" id="daily"> Tổng hợp cuối ngày</label>
   <label for="dailyTime">Giờ tổng hợp</label>
   <input id="dailyTime" type="time">
+
+  <h2 class="sec">Nhắc việc</h2>
+  <label class="sw"><input type="checkbox" id="autoRemind"> Tự nhắc lịch hẹn rút ra từ cuộc gọi (trước 30 phút)</label>
+  <label class="sw"><input type="checkbox" id="clockBackup"> Đặt thêm báo thức trong ứng dụng Đồng hồ (nhắc trong 24 giờ tới)</label>
+  <div class="hint">Chỉ bật mục thứ hai nếu nhắc việc của app không kêu trên máy anh; bật cả hai thì đến giờ sẽ có hai chuông.</div>
 
   <div class="bar" style="margin-top:18px">
     <button class="btn primary" id="saveSet">Lưu cài đặt</button>
@@ -243,14 +255,26 @@ const mock = (() => {
     switch (m) {
       case 'config.get': return st.cfg;
       case 'config.set': Object.assign(st.cfg, a); return { ok: true };
-      case 'perms.get': return { mic: true, callLog: false, calendar: false, post: true, a11y: false, notif: false };
+      case 'perms.get': return { mic: true, callLog: false, calendar: false, post: true, a11y: false, notif: false, exact: true, fullscreen: false };
       case 'digest': return { tasks: st.items.filter(i => i.kind === 'task' && !i.done), appointments: [], commitments: st.items.filter(i => i.kind === 'commitment'), recent: st.recs.filter(r => r.status === 'done') };
       case 'search': return { items: st.items.filter(i => i.text.toLowerCase().includes(String(a.q || '').toLowerCase())), records: [], messages: [] };
       case 'records': return st.recs.filter(r => !a.kind || r.kind === a.kind);
       case 'record': { const r = st.recs.find(r => r.id === a.id); return r ? Object.assign({}, r, { items: st.items.filter(i => i.record_id === a.id) }) : {}; }
       case 'record.del': st.recs = st.recs.filter(r => r.id !== a.id); return { ok: true };
       case 'items': return st.items.filter(i => (!a.kind || i.kind === a.kind) && (!a.open || !i.done));
-      case 'item.add': st.items.unshift({ id: ++st.nid, record_id: 0, kind: a.kind || 'info', text: a.text, person: a.person || '', due: a.due || '', done: 0, ts: Date.now() }); return { id: st.nid };
+      case 'item.add': {
+        const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(a.remind || '');
+        let at = m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0, warn;
+        if (at && at <= Date.now()){ at = 0; warn = 'Giờ nhắc đã qua nên chưa đặt nhắc.'; }
+        st.items.unshift({ id: ++st.nid, record_id: 0, kind: a.kind || 'info', text: a.text, person: a.person || '', due: a.due || '', done: 0, ts: Date.now(), remind_at: at });
+        return { id: st.nid, remind_at: at || undefined, warn };
+      }
+      case 'item.remind': {
+        const i = st.items.find(i => i.id === a.id); if (!i) return { error: 'Không có mục này' };
+        const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(a.remind || '');
+        i.remind_at = m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0;
+        return { ok: true, remind_at: i.remind_at };
+      }
       case 'item.done': { const i = st.items.find(i => i.id === a.id); if (i) i.done = a.done ? 1 : 0; return { ok: true }; }
       case 'item.del': st.items = st.items.filter(i => i.id !== a.id); return { ok: true };
       case 'messages': return [];
@@ -286,8 +310,13 @@ function fmtDue(due){
 function fmtDur(s){ return s >= 60 ? Math.floor(s / 60) + ' phút ' + (s % 60 ? (s % 60) + ' giây' : '') : s + ' giây'; }
 const KIND = { task: 'Việc cần làm', appointment: 'Lịch hẹn', commitment: 'Người khác hứa', info: 'Thông tin' };
 const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày' };
+function fmtAt(ms){
+  const d = new Date(ms);
+  return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+}
 function itemLine(i){
-  return i.text + (i.person ? ' · ' + i.person : '') + (i.due ? ' · hạn ' + fmtDue(i.due) : '') + (i.done ? ' (đã xong)' : '');
+  return i.text + (i.person ? ' · ' + i.person : '') + (i.due ? ' · hạn ' + fmtDue(i.due) : '')
+    + (i.remind_at > 0 && !i.done ? ' · nhắc lúc ' + fmtAt(i.remind_at) : '') + (i.done ? ' (đã xong)' : '');
 }
 function vibrate(ms){ try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
 
@@ -348,6 +377,7 @@ QUY TẮC:
 3. Khi ${who} kể một thông tin, giao một việc, hay nhắc một lịch hẹn cần nhớ, gọi luu_ghi_nho ngay rồi xác nhận lại bằng một câu ngắn. Ngày giờ quy đổi ra dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm.
 4. Khi câu trả lời có danh sách, con số, ngày giờ, tên người hay địa chỉ, gọi hien_thi TRƯỚC để đưa nội dung lên màn hình, rồi mới nói. Lời nói chỉ cần tóm gọn, chi tiết để trên màn hình.
 5. Khi ${who} báo đã làm xong việc nào, gọi danh_dau_xong với id của việc đó.
+5b. NHẮC VIỆC: app CÓ THỂ tự đổ chuông báo thức, bật màn hình và đọc to lời nhắc đúng giờ, kể cả khi điện thoại khóa màn hình hay đang để túi. Khi ${who} nhờ nhắc, đánh thức, hẹn giờ, hoặc nói tới lịch hẹn có giờ cụ thể: gọi luu_ghi_nho kèm nhac_luc (lịch hẹn thì mặc định nhắc trước 30 phút, trừ khi được dặn khác; việc thì nhắc đúng giờ). Đổi hoặc bỏ nhắc của mục có sẵn thì gọi hen_nhac. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
 6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
@@ -378,7 +408,12 @@ const TOOLS = [{ functionDeclarations: [
       loai: S('Một trong: viec, lich_hen, cam_ket, thong_tin'),
       noi_dung: S('Nội dung viết đủ ý, đọc riêng vẫn hiểu'),
       nguoi: S('Người liên quan, nếu có'),
-      han: S('Hạn hoặc thời điểm, dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, nếu có') }, required: ['loai', 'noi_dung'] } },
+      han: S('Hạn hoặc thời điểm, dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, nếu có'),
+      nhac_luc: S('Giờ đổ chuông và đọc lời nhắc, dạng YYYY-MM-DD HH:mm. Bỏ trống nếu không cần nhắc') }, required: ['loai', 'noi_dung'] } },
+  { name: 'hen_nhac', description: 'Đặt, đổi hoặc bỏ giờ nhắc (đổ chuông và đọc lời nhắc) cho một mục đã có trong sổ.',
+    parameters: { type: 'OBJECT', properties: {
+      id: { type: 'INTEGER' },
+      nhac_luc: S('Giờ nhắc mới dạng YYYY-MM-DD HH:mm; chuỗi rỗng để bỏ nhắc') }, required: ['id', 'nhac_luc'] } },
   { name: 'danh_sach', description: 'Liệt kê các mục đang mở theo loại.',
     parameters: { type: 'OBJECT', properties: { loai: S('Một trong: viec, lich_hen, cam_ket, thong_tin') }, required: ['loai'] } },
   { name: 'danh_dau_xong', description: 'Đánh dấu một mục đã xong theo id.',
@@ -394,7 +429,8 @@ const TOOLS = [{ functionDeclarations: [
   { name: 'ket_thuc', description: 'Kết thúc buổi nói chuyện sau lời chào.', parameters: { type: 'OBJECT', properties: { ly_do: S('Lý do') } } }
 ]}];
 const LOAI = { viec: 'task', lich_hen: 'appointment', cam_ket: 'commitment', thong_tin: 'info' };
-const slimItem = i => ({ id: i.id, loai: KIND[i.kind] || i.kind, noi_dung: i.text, nguoi: i.person || undefined, han: i.due || undefined, da_xong: !!i.done, ghi_luc: fmtTs(i.ts), ban_ghi: i.record_id || undefined });
+const slimItem = i => ({ id: i.id, loai: KIND[i.kind] || i.kind, noi_dung: i.text, nguoi: i.person || undefined, han: i.due || undefined,
+  nhac_luc: i.remind_at > 0 ? fmtAt(i.remind_at) : undefined, da_xong: !!i.done, ghi_luc: fmtTs(i.ts), ban_ghi: i.record_id || undefined });
 
 function handleTool(fc){
   const a = fc.args || {};
@@ -418,10 +454,21 @@ function handleTool(fc){
       }
       case 'luu_ghi_nho': {
         const kind = LOAI[a.loai] || 'info';
-        const r = B('item.add', { kind, text: String(a.noi_dung || ''), person: String(a.nguoi || ''), due: String(a.han || '') });
+        const args = { kind, text: String(a.noi_dung || ''), person: String(a.nguoi || ''), due: String(a.han || '') };
+        if (a.nhac_luc) args.remind = String(a.nhac_luc);
+        const r = B('item.add', args);
         if (!r || !(r.id > 0)) return { loi: 'Chưa lưu được.' };
-        addCard('Đã lưu · ' + KIND[kind], [String(a.noi_dung) + (a.nguoi ? ' · ' + a.nguoi : '') + (a.han ? ' · ' + fmtDue(String(a.han)) : '')]);
-        return { da_luu: true, id: r.id };
+        const lines = [String(a.noi_dung) + (a.nguoi ? ' · ' + a.nguoi : '') + (a.han ? ' · ' + fmtDue(String(a.han)) : '')];
+        if (r.remind_at) lines.push('⏰ Sẽ đổ chuông và đọc nhắc lúc ' + fmtAt(r.remind_at));
+        if (r.warn) lines.push('⚠ ' + r.warn);
+        addCard('Đã lưu · ' + KIND[kind], lines);
+        return { da_luu: true, id: r.id, nhac_luc: r.remind_at ? fmtAt(r.remind_at) : undefined, canh_bao: r.warn || undefined };
+      }
+      case 'hen_nhac': {
+        const r = B('item.remind', { id: Number(a.id), remind: String(a.nhac_luc || '') });
+        if (!r || r.error) return { loi: (r && r.error) || 'Chưa đặt được.' };
+        addCard(r.remind_at ? '⏰ Đã hẹn nhắc' : 'Đã bỏ nhắc', [r.remind_at ? 'Lúc ' + fmtAt(r.remind_at) : 'Mục #' + a.id + ' không còn nhắc.']);
+        return { ok: true, nhac_luc: r.remind_at ? fmtAt(r.remind_at) : 'đã bỏ' };
       }
       case 'danh_sach': {
         const kind = LOAI[a.loai] || 'task';
@@ -739,7 +786,8 @@ function itemRow(i, onChange){
   cb.onchange = () => { B('item.done', { id: i.id, done: cb.checked }); onChange(); };
   row.appendChild(cb);
   const x = el('div', 'x', i.text);
-  const meta = [KIND[i.kind] || i.kind, i.person, i.due ? 'hạn ' + fmtDue(i.due) : ''].filter(Boolean).join(' · ');
+  const meta = [KIND[i.kind] || i.kind, i.person, i.due ? 'hạn ' + fmtDue(i.due) : '',
+    i.remind_at > 0 && !i.done ? '⏰ ' + fmtAt(i.remind_at) : ''].filter(Boolean).join(' · ');
   x.appendChild(el('div', 'd', meta));
   row.appendChild(x);
   const del = el('button', 'del', '×'); del.setAttribute('aria-label', 'Xóa mục');
@@ -807,8 +855,12 @@ $('showDone').onchange = renderTasks;
 $('addBtn').onclick = () => {
   const text = $('addText').value.trim();
   if (!text) return;
-  B('item.add', { kind: $('addKind').value, text, due: $('addDue').value || '' });
-  $('addText').value = ''; $('addDue').value = '';
+  const d = $('addDue').value, t = $('addTime').value;
+  const args = { kind: $('addKind').value, text, due: d ? (t ? d + ' ' + t : d) : '' };
+  if (d && t) args.remind = d + ' ' + t;
+  const r = B('item.add', args);
+  if (r && r.warn) alert(r.warn);
+  $('addText').value = ''; $('addDue').value = ''; $('addTime').value = '';
   renderTasks();
 };
 
@@ -819,7 +871,9 @@ const PERMS = [
   ['notif', 'Đọc thông báo', 'Để lưu tin nhắn đến và nhận biết cuộc gọi Zalo, Messenger.', 'notif'],
   ['callLog', 'Nhật ký cuộc gọi', 'Để biết cuộc gọi vừa ghi là với ai.', null],
   ['calendar', 'Lịch', 'Để đưa lịch hôm nay vào bản tổng hợp.', null],
-  ['post', 'Hiện thông báo', 'Báo khi đang ghi âm và khi đã lưu xong.', null]
+  ['post', 'Hiện thông báo', 'Báo khi đang ghi âm và khi đã lưu xong.', null],
+  ['exact', 'Báo thức đúng giờ', 'Để nhắc việc kêu đúng phút, kể cả khi máy đang ngủ.', 'exact'],
+  ['fullscreen', 'Hiện toàn màn hình', 'Để màn hình nhắc việc tự bật lên khi máy khóa.', 'fullscreen']
 ];
 function renderPerms(){
   const p = B('perms.get');
@@ -845,11 +899,18 @@ function renderSettings(){
   $('silence').value = cfg.silence || 900;
   $('autoRecord').checked = !!cfg.autoRecord; $('voip').checked = !!cfg.voip; $('daily').checked = !!cfg.daily;
   $('dailyTime').value = cfg.dailyTime || '21:00';
+  $('autoRemind').checked = cfg.autoRemind !== false; $('clockBackup').checked = !!cfg.clockBackup;
 }
 $('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800); };
 $('openAuto').onclick = () => B('open', { what: 'autostart' });
 $('openBattery').onclick = () => B('open', { what: 'battery' });
 $('openApp').onclick = () => B('open', { what: 'app' });
+$('openMiui').onclick = () => B('open', { what: 'miui' });
+$('testRemind').onclick = () => {
+  B('remind.test');
+  const b = $('testRemind'); b.textContent = 'Đã hẹn, khóa màn hình và chờ…';
+  setTimeout(() => { b.textContent = 'Thử nhắc sau 10 giây'; }, 12000);
+};
 $('getKey').onclick = () => { if (native) B('openUrl', { url: 'https://aistudio.google.com/apikey' }); else window.open('https://aistudio.google.com/apikey', '_blank'); };
 $('saveSet').onclick = () => {
   B('config.set', {
@@ -857,7 +918,8 @@ $('saveSet').onclick = () => {
     liveModel: $('liveModel').value.trim() || 'gemini-3.8-live', textModel: $('textModel').value.trim() || 'gemini-3.7-flash',
     silence: Math.max(400, Math.min(4000, parseInt($('silence').value, 10) || 900)),
     autoRecord: $('autoRecord').checked, voip: $('voip').checked, daily: $('daily').checked,
-    dailyTime: $('dailyTime').value || '21:00'
+    dailyTime: $('dailyTime').value || '21:00',
+    autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked
   });
   cfg = B('config.get');
   const b = $('saveSet'); b.textContent = 'Đã lưu ✓';

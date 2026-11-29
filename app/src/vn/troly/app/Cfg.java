@@ -23,6 +23,8 @@ final class Cfg {
     static boolean daily(Context c) { return sp(c).getBoolean("daily", true); }
     static String dailyTime(Context c) { return sp(c).getString("dailyTime", "21:00"); }
     static int silence(Context c) { return sp(c).getInt("silence", 900); }
+    static boolean autoRemind(Context c) { return sp(c).getBoolean("autoRemind", true); }
+    static boolean clockBackup(Context c) { return sp(c).getBoolean("clockBackup", false); }
 
     static String owner(Context c) {
         String n = name(c);

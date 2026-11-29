@@ -136,6 +136,7 @@ public class MainActivity extends Activity {
 
         current = this;
         Daily.schedule(this);
+        Reminders.rescheduleAll(this);
         Brain.kick(this);
         web.loadUrl(ORIGIN + "index.html");
     }
@@ -224,6 +225,18 @@ public class MainActivity extends Activity {
             tries = new Intent[]{new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)};
         } else if ("battery".equals(what)) {
             tries = new Intent[]{new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details};
+        } else if ("exact".equals(what)) {
+            tries = new Intent[]{new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg), details};
+        } else if ("fullscreen".equals(what)) {
+            tries = new Intent[]{new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", pkg), details};
+        } else if ("miui".equals(what)) {
+            Intent mi = new Intent("miui.intent.action.APP_PERM_EDITOR")
+                    .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                    .putExtra("extra_pkgname", getPackageName());
+            Intent mi2 = new Intent("miui.intent.action.APP_PERM_EDITOR")
+                    .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.AppPermissionsEditorActivity")
+                    .putExtra("extra_pkgname", getPackageName());
+            tries = new Intent[]{mi, mi2, details};
         } else if ("autostart".equals(what)) {
             Intent mi = new Intent().setComponent(new ComponentName("com.miui.securitycenter",
                     "com.miui.permcenter.autostart.AutoStartManagementActivity"));
@@ -270,6 +283,7 @@ public class MainActivity extends Activity {
                 o.put("autoRecord", Cfg.autoRecord(this)); o.put("voip", Cfg.voip(this));
                 o.put("daily", Cfg.daily(this)); o.put("dailyTime", Cfg.dailyTime(this));
                 o.put("silence", Cfg.silence(this));
+                o.put("autoRemind", Cfg.autoRemind(this)); o.put("clockBackup", Cfg.clockBackup(this));
                 return o;
             }
             case "config.set": {
@@ -283,6 +297,8 @@ public class MainActivity extends Activity {
                 if (a.has("daily")) e.putBoolean("daily", a.getBoolean("daily"));
                 if (a.has("dailyTime")) e.putString("dailyTime", a.getString("dailyTime"));
                 if (a.has("silence")) e.putInt("silence", a.getInt("silence"));
+                if (a.has("autoRemind")) e.putBoolean("autoRemind", a.getBoolean("autoRemind"));
+                if (a.has("clockBackup")) e.putBoolean("clockBackup", a.getBoolean("clockBackup"));
                 e.commit();
                 Daily.schedule(this);
                 Brain.kick(this);
@@ -296,6 +312,9 @@ public class MainActivity extends Activity {
                 o.put("post", Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS));
                 o.put("a11y", a11yOn());
                 o.put("notif", notifOn());
+                o.put("exact", Reminders.canExact(this));
+                o.put("fullscreen", Build.VERSION.SDK_INT < 34
+                        || ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).canUseFullScreenIntent());
                 return o;
             }
             case "perms.request": {
@@ -330,12 +349,48 @@ public class MainActivity extends Activity {
             case "record.retry": Brain.retry(this, a.getLong("id")); return "{\"ok\":true}";
             case "items": return db.items(a.optString("kind"), a.optBoolean("open", false), a.optInt("limit", 200));
             case "item.add": {
-                long id = db.addItem(0, a.optString("kind", "info"), a.optString("text"), a.optString("person"),
-                        a.optString("due"), System.currentTimeMillis());
-                return "{\"id\":" + id + "}";
+                String due = a.optString("due");
+                long at = a.has("remind") ? Reminders.parse(a.optString("remind")) : 0;
+                long now = System.currentTimeMillis();
+                JSONObject o = new JSONObject();
+                if (a.has("remind") && !a.optString("remind").trim().isEmpty() && at <= 0) {
+                    o.put("warn", "Giờ nhắc không đúng dạng YYYY-MM-DD HH:mm nên chưa đặt nhắc.");
+                } else if (at > 0 && at <= now) {
+                    o.put("warn", "Giờ nhắc đã qua nên chưa đặt nhắc.");
+                    at = 0;
+                }
+                long id = db.addItem(0, a.optString("kind", "info"), a.optString("text"), a.optString("person"), due, now, at);
+                o.put("id", id);
+                if (id > 0 && at > 0) {
+                    Reminders.schedule(this, id, at);
+                    o.put("remind_at", at);
+                    if (Cfg.clockBackup(this)) o.put("clock", Reminders.clockBackup(this, at, a.optString("text")));
+                }
+                return o;
             }
-            case "item.done": db.setDone(a.getLong("id"), a.optBoolean("done", true)); return "{\"ok\":true}";
-            case "item.del": db.deleteItem(a.getLong("id")); return "{\"ok\":true}";
+            case "item.remind": {
+                long id = a.getLong("id");
+                if (db.item(id).length() == 0) return "{\"error\":\"Không có mục này\"}";
+                long at = Reminders.parse(a.optString("remind"));
+                if (at > 0 && at <= System.currentTimeMillis()) return "{\"error\":\"Giờ nhắc đã qua\"}";
+                Reminders.set(this, id, at);
+                if (at > 0 && Cfg.clockBackup(this)) Reminders.clockBackup(this, at, db.item(id).optString("text"));
+                return new JSONObject().put("ok", true).put("remind_at", at);
+            }
+            case "item.done": {
+                long id = a.getLong("id");
+                boolean done = a.optBoolean("done", true);
+                db.setDone(id, done);
+                if (done) Reminders.cancel(this, id);
+                else {
+                    JSONObject it = db.item(id);
+                    long at = it.optLong("remind_at");
+                    if (at > System.currentTimeMillis()) Reminders.set(this, id, at);
+                }
+                return "{\"ok\":true}";
+            }
+            case "item.del": Reminders.cancel(this, a.getLong("id")); db.deleteItem(a.getLong("id")); return "{\"ok\":true}";
+            case "remind.test": Reminders.schedule(this, Reminders.TEST_ID, System.currentTimeMillis() + 10000); return "{\"ok\":true}";
             case "messages":
                 return db.messages(System.currentTimeMillis() - Math.max(1, a.optInt("hours", 24)) * 3600000L,
                         a.optString("person"), a.optInt("limit", 40));
