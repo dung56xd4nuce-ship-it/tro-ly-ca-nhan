@@ -312,22 +312,22 @@ public class KeywordService extends Service {
 
     private static float threshold(Context c) {
         String s = Cfg.kwSensitivity(c);
-        return "cao".equals(s) ? 0.45f : "thap".equals(s) ? 0.85f : 0.65f;
+        return "cao".equals(s) ? 0.12f : "thap".equals(s) ? 0.45f : 0.22f;
     }
 
-    /** Độ tin thấp nhất của các từ khớp cụm khóa trong kết quả, hoặc -1 nếu không khớp. */
+    /** Độ tin trung bình của các từ khớp cụm khóa trong kết quả, hoặc -1 nếu không khớp. */
     private static float matchConf(org.json.JSONArray words, String keyNorm) {
         String[] key = keyNorm.trim().split(" ");
         if (words == null || key.length == 0 || key[0].isEmpty()) return -1;
         for (int i = 0; i + key.length <= words.length(); i++) {
-            float min = 1f;
+            float sum = 0f;
             boolean ok = true;
             for (int j = 0; j < key.length; j++) {
                 org.json.JSONObject w = words.optJSONObject(i + j);
                 if (w == null || !kw(w.optString("word")).trim().equals(key[j])) { ok = false; break; }
-                min = Math.min(min, (float) w.optDouble("conf", 0));
+                sum += (float) w.optDouble("conf", 0);
             }
-            if (ok) return min;
+            if (ok) return sum / key.length;
         }
         return -1;
     }
