@@ -30,6 +30,7 @@ final class Cfg {
     static String kwStart(Context c) { return sp(c).getString("kwStart", "trợ lý ghi âm"); }
     static String kwStop(Context c) { return sp(c).getString("kwStop", "trợ lý dừng ghi"); }
     static String kwWake(Context c) { return sp(c).getString("kwWake", "trợ lý ơi"); }
+    static String kwSensitivity(Context c) { return sp(c).getString("kwSens", "vua"); }
     static boolean kwVibrate(Context c) { return sp(c).getBoolean("kwVibrate", true); }
 
     static String owner(Context c) {

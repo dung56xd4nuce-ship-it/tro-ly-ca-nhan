@@ -237,8 +237,107 @@ public class KeywordService extends Service {
         return sb.toString();
     }
 
-    private static boolean matches(String heardNorm, String keyNorm) {
-        return keyNorm.trim().length() > 0 && heardNorm.contains(keyNorm);
+    // ---------- từ điển và ngữ pháp từ khóa ----------
+
+    private static java.util.Set<String> vocab;
+
+    /** Từ điển của mô hình tiếng Việt (để biết từ khóa có nhận được không). */
+    static synchronized java.util.Set<String> vocab(Context c) {
+        if (vocab != null) return vocab;
+        java.util.Set<String> v = new java.util.HashSet<>();
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    c.getAssets().open("vosk-vn-words.txt"), "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) if (!line.isEmpty()) v.add(line);
+            r.close();
+        } catch (IOException ignored) {
+            // không có từ điển: coi như từ nào cũng có
+        }
+        vocab = v;
+        return v;
+    }
+
+    private static final String Y = "yýỳỷỹỵ", I = "iíìỉĩị";
+
+    /** Các cách viết của một cụm (lý/lí, kỹ/kĩ…) mà mô hình biết. */
+    static java.util.List<String> variants(Context c, String phrase) {
+        java.util.Set<String> v = vocab(c);
+        java.util.List<java.util.List<String>> opts = new java.util.ArrayList<>();
+        for (String t : phrase.toLowerCase(java.util.Locale.ROOT).trim().split("\\s+")) {
+            java.util.List<String> o = new java.util.ArrayList<>();
+            o.add(t);
+            char last = t.charAt(t.length() - 1);
+            int yi = Y.indexOf(last), ii = I.indexOf(last);
+            if (t.length() > 1 && (yi >= 0 || ii >= 0) && "aeiouyăâêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệóòỏõọốồổỗộớờởỡợúùủũụứừửữựíìỉĩịýỳỷỹỵ"
+                    .indexOf(t.charAt(t.length() - 2)) < 0) {
+                o.add(t.substring(0, t.length() - 1) + (yi >= 0 ? I.charAt(yi) : Y.charAt(ii)));
+            }
+            if (!v.isEmpty()) {
+                java.util.List<String> known = new java.util.ArrayList<>();
+                for (String x : o) if (v.contains(x)) known.add(x);
+                if (known.isEmpty()) return new java.util.ArrayList<>(); // có từ mô hình không biết
+                o = known;
+            }
+            opts.add(o);
+        }
+        java.util.List<String> out = new java.util.ArrayList<>();
+        out.add("");
+        for (java.util.List<String> o : opts) {
+            java.util.List<String> next = new java.util.ArrayList<>();
+            for (String pre : out) for (String x : o) next.add(pre.isEmpty() ? x : pre + " " + x);
+            out = next;
+        }
+        return out;
+    }
+
+    /** Các từ trong cụm mà mô hình không biết (rỗng nếu dùng được). */
+    static java.util.List<String> unknownWords(Context c, String phrase) {
+        java.util.List<String> miss = new java.util.ArrayList<>();
+        java.util.Set<String> v = vocab(c);
+        if (v.isEmpty()) return miss;
+        for (String t : phrase.toLowerCase(java.util.Locale.ROOT).trim().split("\\s+")) {
+            if (t.isEmpty()) continue;
+            if (variants(c, t).isEmpty()) miss.add(t);
+        }
+        return miss;
+    }
+
+    private String grammar(String... phrases) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (String p : phrases) for (String x : variants(this, p)) a.put(x);
+        a.put("[unk]");
+        return a.toString();
+    }
+
+    private static float threshold(Context c) {
+        String s = Cfg.kwSensitivity(c);
+        return "cao".equals(s) ? 0.45f : "thap".equals(s) ? 0.85f : 0.65f;
+    }
+
+    /** Độ tin thấp nhất của các từ khớp cụm khóa trong kết quả, hoặc -1 nếu không khớp. */
+    private static float matchConf(org.json.JSONArray words, String keyNorm) {
+        String[] key = keyNorm.trim().split(" ");
+        if (words == null || key.length == 0 || key[0].isEmpty()) return -1;
+        for (int i = 0; i + key.length <= words.length(); i++) {
+            float min = 1f;
+            boolean ok = true;
+            for (int j = 0; j < key.length; j++) {
+                org.json.JSONObject w = words.optJSONObject(i + j);
+                if (w == null || !kw(w.optString("word")).trim().equals(key[j])) { ok = false; break; }
+                min = Math.min(min, (float) w.optDouble("conf", 0));
+            }
+            if (ok) return min;
+        }
+        return -1;
+    }
+
+    private static void endpointerShort(Recognizer r) {
+        try {
+            r.getClass().getMethod("setEndpointerMode", int.class).invoke(r, 1);
+        } catch (Throwable ignored) {
+            // bản thư viện cũ không có
+        }
     }
 
     private static String field(String json, String key) {
@@ -265,8 +364,7 @@ public class KeywordService extends Service {
             setState("loading", "Đang nạp mô hình tiếng Việt…");
             try { LibVosk.vosk_set_log_level(-1); } catch (Throwable ignored) { }
             model = new Model(ensureModel().getAbsolutePath());
-            rec = new Recognizer(model, 16000f);
-            String lastKeys = "";
+            String lastKeys = "", lastGrammar = "";
             while (run) {
                 String kStart = kw(Cfg.kwStart(this)), kStop = kw(Cfg.kwStop(this)), kWake = kw(Cfg.kwWake(this));
                 String keys = kStart + "|" + kStop + "|" + kWake;
@@ -294,8 +392,15 @@ public class KeywordService extends Service {
                         continue;
                     }
                     ar.startRecording();
-                    rec.reset();
+                    if (rec != null) rec.reset();
                     lastKeys = "";
+                }
+                if (!keys.equals(lastGrammar) || rec == null) {
+                    lastGrammar = keys;
+                    if (rec != null) rec.close();
+                    rec = new Recognizer(model, 16000f, grammar(Cfg.kwWake(this), Cfg.kwStart(this), Cfg.kwStop(this)));
+                    rec.setWords(true);
+                    endpointerShort(rec);
                 }
                 if (!keys.equals(lastKeys)) {
                     lastKeys = keys;
@@ -312,10 +417,26 @@ public class KeywordService extends Service {
                     for (int i = 0; i < n; i += 4) peak = Math.max(peak, Math.abs(buf[i]));
                 }
 
-                boolean fin = rec.acceptWaveForm(buf, n);
-                String text = fin ? field(rec.getResult(), "text") : field(rec.getPartialResult(), "partial");
-                if (!text.isEmpty()) heard = text;
-                String h = kw(text);
+                // Chỉ so trên kết quả trọn câu (sau khi anh ngừng nói ~0,5 giây), kèm độ tin của từng từ.
+                float cStart = -1, cWake = -1, cStop = -1;
+                if (rec.acceptWaveForm(buf, n)) {
+                    org.json.JSONObject res;
+                    try { res = new JSONObject(rec.getResult()); } catch (Exception e) { res = new JSONObject(); }
+                    String text = res.optString("text").trim();
+                    org.json.JSONArray words = res.optJSONArray("result");
+                    float th = threshold(this);
+                    cStart = matchConf(words, kStart); cWake = matchConf(words, kWake); cStop = matchConf(words, kStop);
+                    float best = Math.max(cStart, Math.max(cWake, cStop));
+                    if (!text.isEmpty() && !"[unk]".equals(text)) {
+                        heard = best >= 0
+                                ? text.replace("[unk]", "…") + " · độ tin " + Math.round(best * 100) + "%" + (best >= th ? " ✓" : " (thấp, bỏ qua)")
+                                : text.replace("[unk]", "…") + " (không đủ từ khóa)";
+                        MainActivity.notifyJs("kw");
+                    }
+                    if (cStart < th) cStart = -1;
+                    if (cWake < th) cWake = -1;
+                    if (cStop < th) cStop = -1;
+                }
 
                 if (stopReq) {
                     stopReq = false;
@@ -326,7 +447,7 @@ public class KeywordService extends Service {
                     }
                     continue;
                 }
-                if (!cap && matches(h, kStart)) {
+                if (!cap && cStart >= 0) {
                     rec.reset();
                     File d = new File(getFilesDir(), "audio");
                     d.mkdirs();
@@ -336,7 +457,7 @@ public class KeywordService extends Service {
                     captureStart = System.currentTimeMillis();
                     lastKeys = "";
                     buzz(new long[]{0, 120});
-                } else if (!cap && matches(h, kWake)) {
+                } else if (!cap && cWake >= 0) {
                     rec.reset();
                     lastKeys = "";
                     // Nhả micro ngay để màn hình trò chuyện dùng; nếu trợ lý không mở được thì 10 giây sau nghe lại.
@@ -344,7 +465,7 @@ public class KeywordService extends Service {
                     try { ar.stop(); } catch (Exception ignored) { }
                     ar.release(); ar = null;
                     wake();
-                } else if (cap && (matches(h, kStop) && System.currentTimeMillis() - captureStart > 1500
+                } else if (cap && (cStop >= 0 && System.currentTimeMillis() - captureStart > 1500
                         || System.currentTimeMillis() - captureStart > MAX_MS)) {
                     rec.reset();
                     finish(aac, file, peak);

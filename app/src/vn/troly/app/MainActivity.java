@@ -329,7 +329,7 @@ public class MainActivity extends Activity {
                 o.put("remindInSilent", Cfg.remindInSilent(this));
                 o.put("hotword", Cfg.hotword(this)); o.put("kwStart", Cfg.kwStart(this));
                 o.put("kwStop", Cfg.kwStop(this)); o.put("kwVibrate", Cfg.kwVibrate(this));
-                o.put("kwWake", Cfg.kwWake(this));
+                o.put("kwWake", Cfg.kwWake(this)); o.put("kwSens", Cfg.kwSensitivity(this));
                 return o;
             }
             case "config.set": {
@@ -350,6 +350,7 @@ public class MainActivity extends Activity {
                 if (a.has("kwStop") && a.getString("kwStop").trim().length() > 0) e.putString("kwStop", a.getString("kwStop").trim());
                 if (a.has("kwVibrate")) e.putBoolean("kwVibrate", a.getBoolean("kwVibrate"));
                 if (a.has("kwWake") && a.getString("kwWake").trim().length() > 0) e.putString("kwWake", a.getString("kwWake").trim());
+                if (a.has("kwSens")) e.putString("kwSens", a.getString("kwSens"));
                 e.commit();
                 Daily.schedule(this);
                 Brain.kick(this);
@@ -475,6 +476,14 @@ public class MainActivity extends Activity {
                 }
                 KeywordService.stop(this);
                 return "{\"ok\":true}";
+            }
+            case "kw.check": {
+                JSONObject o = new JSONObject();
+                for (String k : new String[]{"wake", "start", "stop"}) {
+                    java.util.List<String> miss = KeywordService.unknownWords(this, a.optString(k));
+                    if (!miss.isEmpty()) o.put(k, new org.json.JSONArray(miss));
+                }
+                return o;
             }
             case "kw.stopCapture":
                 startService(new Intent(this, KeywordService.class).setAction(KeywordService.STOP_CAPTURE));

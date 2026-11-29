@@ -206,6 +206,13 @@
   <input id="kwStart" placeholder="trợ lý ghi âm">
   <label for="kwStop">Từ khóa dừng ghi âm</label>
   <input id="kwStop" placeholder="trợ lý dừng ghi">
+  <label for="kwSens">Độ nhạy</label>
+  <select id="kwSens">
+    <option value="cao">Cao: dễ nhận, có thể nhận nhầm</option>
+    <option value="vua">Vừa (khuyên dùng)</option>
+    <option value="thap">Thấp: phải nói rõ, ít nhận nhầm</option>
+  </select>
+  <div class="hint">Dòng "Vừa nghe được" hiện độ tin của mỗi lần nghe. Nếu nói đúng mà hay bị "thấp, bỏ qua" thì tăng độ nhạy; nếu app tự bật khi không gọi thì giảm.</div>
   <label class="sw"><input type="checkbox" id="kwVibrate"> Rung nhẹ khi nhận từ khóa</label>
   <div class="hint">Để app tự bật lên khi gọi, cần bật quyền "Hiện trên ứng dụng khác" ở mục Quyền phía trên và "Mở cửa sổ mới khi chạy nền" trong Quyền khác (Xiaomi). Trợ lý tự tắt sau khoảng 40 giây không ai nói và trả lại màn hình trước đó.</div>
   <div class="hint">App nhận từ khóa ngay trên máy, không gửi âm thanh xung quanh đi đâu và không phát ra tiếng. Chỉ đoạn ghi giữa hai từ khóa mới được gửi Gemini để chép lời, rồi lưu vào Sổ ghi. Nên chọn cụm 3–4 tiếng ít gặp trong câu nói thường ngày. Dòng "Vừa nghe được" ở trên giúp anh kiểm tra máy nhận đúng chưa. Chế độ này tốn pin hơn; tự tạm dừng khi đang gọi điện hoặc nói chuyện với trợ lý.</div>
@@ -943,6 +950,7 @@ function renderSettings(){
   $('remindInSilent').checked = !!cfg.remindInSilent;
   $('kwWake').value = cfg.kwWake || ''; $('kwOn').checked = !!cfg.hotword; $('kwStart').value = cfg.kwStart || ''; $('kwStop').value = cfg.kwStop || '';
   $('kwVibrate').checked = cfg.kwVibrate !== false;
+  $('kwSens').value = cfg.kwSens || 'vua';
   renderKw();
 }
 $('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800); };
@@ -958,6 +966,7 @@ function renderKw(){
   $('kwHeard').textContent = on && k.heard ? 'Vừa nghe được: "' + k.heard + '"' : '';
 }
 setInterval(() => { if ($('vSet').classList.contains('on')) renderKw(); }, 1000);
+$('kwSens').onchange = () => B('config.set', { kwSens: $('kwSens').value });
 $('kwOn').onchange = () => {
   const on = $('kwOn').checked;
   if (on){
@@ -991,10 +1000,16 @@ $('saveSet').onclick = () => {
     dailyTime: $('dailyTime').value || '21:00',
     autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked,
     kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked,
-    kwWake: $('kwWake').value.trim()
+    kwWake: $('kwWake').value.trim(), kwSens: $('kwSens').value
   });
   const clash = kwClash();
   if (clash) alert(clash);
+  else {
+    const miss = B('kw.check', { wake: $('kwWake').value, start: $('kwStart').value, stop: $('kwStop').value }) || {};
+    const names = { wake: 'gọi trợ lý', start: 'bắt đầu ghi', stop: 'dừng ghi' };
+    const bad = Object.keys(names).filter(k => miss[k]).map(k => 'Từ khóa ' + names[k] + ': máy không biết từ "' + miss[k].join('", "') + '"');
+    if (bad.length) alert(bad.join('\n') + '\nHãy đổi sang từ khác, nếu không từ khóa đó sẽ không nhận được.');
+  }
   cfg = B('config.get');
   const b = $('saveSet'); b.textContent = 'Đã lưu ✓';
   setTimeout(() => { b.textContent = 'Lưu cài đặt'; }, 1500);

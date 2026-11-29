@@ -48,6 +48,19 @@ jobs:
           mv vosk-model-small-vn-0.4 model
           rm -f model/README
           du -sh model; ls model
+          python3 - <<'PY'
+          import struct
+          d = open('model/graph/Gr.fst', 'rb').read()
+          i = d.index(b'words.txt') + len(b'words.txt')
+          avail, size = struct.unpack_from('<qq', d, i); i += 16
+          out = []
+          for _ in range(size):
+              n, = struct.unpack_from('<i', d, i); i += 4
+              out.append(d[i:i + n].decode('utf-8', 'replace')); i += n + 8
+          words = sorted(w for w in out if w and not w.startswith(('<', '!', '[', '#')))
+          open('vosk-vn-words.txt', 'w', encoding='utf-8').write('\n'.join(words))
+          print('vocab', len(words))
+          PY
 
       - name: Build APK
         shell: bash
@@ -63,6 +76,7 @@ jobs:
           mkdir -p $W/assets $W/gen $W/classes $W/dex
           cp app/index.html $W/assets/index.html
           cp -r deps/model $W/assets/vosk-vn
+          cp deps/vosk-vn-words.txt $W/assets/vosk-vn-words.txt
           CP="$AJAR:$(ls deps/jars/*.jar | tr '\n' ':')"
           JARS=$(ls deps/jars/*.jar | tr '\n' ' ')
 
