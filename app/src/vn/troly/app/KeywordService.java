@@ -93,6 +93,21 @@ public class KeywordService extends Service {
 
     static boolean capturing() { return "capturing".equals(state); }
 
+    static volatile boolean pendingCapture;
+    /** Dịch vụ được bật chỉ để ghi âm (chế độ nghe từ khóa đang tắt): ghi xong thì tự tắt. */
+    static volatile boolean captureOnly;
+
+    /** Lệnh "ghi âm" từ hội thoại với trợ lý: dịch vụ bắt đầu ghi ngay khi micro rảnh. */
+    static boolean requestCapture(Context c) {
+        if (Pause.paused(c) || capturing()) return false;
+        pendingCapture = true;
+        if ("off".equals(state) || "error".equals(state)) {
+            captureOnly = !Cfg.hotword(c);
+            if (!start(c)) { pendingCapture = false; return false; }
+        }
+        return true;
+    }
+
     // ---------- vòng đời ----------
 
     @Override
@@ -148,6 +163,8 @@ public class KeywordService extends Service {
         }
         try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) { }
         state = "off";
+        captureOnly = false;
+        pendingCapture = false;
         MainActivity.notifyJs("kw");
         super.onDestroy();
     }
@@ -414,7 +431,7 @@ public class KeywordService extends Service {
                 if (!keys.equals(lastGrammar) || rec == null) {
                     lastGrammar = keys;
                     if (rec != null) rec.close();
-                    rec = new Recognizer(model, 16000f, grammar(Cfg.kwWake(this), Cfg.kwStart(this), Cfg.kwStop(this)));
+                    rec = new Recognizer(model, 16000f, grammar(Cfg.kwWake(this), Cfg.kwStop(this)));
                     rec.setWords(true);
                     org.vosk.SpeakerModel sm = KwModel.spk(this);
                     if (sm != null) try { rec.setSpeakerModel(sm); } catch (Throwable ignored) { }
@@ -424,7 +441,7 @@ public class KeywordService extends Service {
                     lastKeys = keys;
                     setState(cap ? "capturing" : "listening", cap
                             ? "Nói «" + Cfg.kwStop(this) + "» để dừng ghi."
-                            : "Nói «" + Cfg.kwWake(this) + "» để gọi trợ lý, «" + Cfg.kwStart(this) + "» để ghi âm.");
+                            : captureOnly ? "Đang chuẩn bị ghi âm…" : "Nói «" + Cfg.kwWake(this) + "» để gọi trợ lý.");
                 }
 
                 int n = ar.read(buf, 0, buf.length);
@@ -510,10 +527,13 @@ public class KeywordService extends Service {
                         finish(aac, file, peak); aac = null; file = null;
                         rec.reset(); lastKeys = "";
                         buzz(new long[]{0, 70, 120, 70});
+                        if (captureOnly) run = false;
                     }
                     continue;
                 }
-                if (!cap && cStart >= 0) {
+                if (!cap && pendingCapture) {
+                    // Lệnh ghi âm đến từ hội thoại với trợ lý: bắt đầu ghi lặng lẽ và tắt màn hình.
+                    pendingCapture = false;
                     rec.reset();
                     File d = new File(getFilesDir(), "audio");
                     d.mkdirs();
@@ -523,7 +543,8 @@ public class KeywordService extends Service {
                     captureStart = System.currentTimeMillis();
                     lastKeys = "";
                     buzz(new long[]{0, 120});
-                } else if (!cap && cWake >= 0 && near) {
+                    CallService.lockScreen();
+                } else if (!cap && cWake >= 0 && (near || captureOnly)) {
                     rec.reset();
                     heard = heard + " · máy đang úp/trong túi nên không bật trợ lý";
                     MainActivity.notifyJs("kw");
@@ -542,6 +563,7 @@ public class KeywordService extends Service {
                     aac = null; file = null;
                     lastKeys = "";
                     buzz(new long[]{0, 70, 120, 70});
+                    if (captureOnly) run = false; // chỉ bật để ghi âm: ghi xong thì tắt
                 }
             }
         } catch (Throwable e) {

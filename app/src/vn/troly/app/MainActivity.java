@@ -57,6 +57,16 @@ public class MainActivity extends Activity {
     };
     private PermissionRequest pending;
 
+    /** Đưa app về nền (dùng khi không tắt được màn hình). */
+    static void toBack() {
+        final MainActivity a = current;
+        if (a == null) return;
+        a.runOnUiThread(() -> {
+            a.setShowWhenLocked(false);
+            a.moveTaskToBack(true);
+        });
+    }
+
     /** Kết thúc buổi nói chuyện với trợ lý (có cuộc gọi đến, hoặc bấm Kết thúc trên thông báo). */
     static void endLive() {
         final MainActivity a = current;
@@ -531,6 +541,7 @@ public class MainActivity extends Activity {
                 return Enroll.status();
             }
             case "kw.enroll.clear": KwModel.clear(this, a.optString("key")); return "{\"ok\":true}";
+            case "kw.captureStart": return new JSONObject().put("ok", KeywordService.requestCapture(this));
             case "kw.stopCapture":
                 startService(new Intent(this, KeywordService.class).setAction(KeywordService.STOP_CAPTURE));
                 return "{\"ok\":true}";

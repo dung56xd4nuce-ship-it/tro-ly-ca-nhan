@@ -219,14 +219,15 @@
   </div>
   <label for="kwWake">Từ khóa gọi trợ lý (mở app và nói chuyện)</label>
   <input id="kwWake" placeholder="trợ lý ơi">
-  <label for="kwStart">Từ khóa bắt đầu ghi âm</label>
+  <label for="kwStart">Câu lệnh ghi âm (nói khi đang trò chuyện với trợ lý)</label>
   <input id="kwStart" placeholder="trợ lý ghi âm">
-  <label for="kwStop">Từ khóa dừng ghi âm</label>
+  <label for="kwStop">Từ khóa dừng ghi âm (app nghe trong lúc đang ghi)</label>
   <input id="kwStop" placeholder="trợ lý dừng ghi">
   <h2 class="sec" style="margin-top:22px">Dạy từ khóa bằng giọng anh</h2>
   <div class="hint" style="margin-top:0">Nói mỗi cụm 3–5 lần để app quen giọng anh. Sau đó app chỉ nhận khi lời nói giống giọng mẫu, nên ít bỏ sót mà cũng ít nhận nhầm. Nếu thường dùng ở công trường, nên ghi vài mẫu ở đó.</div>
   <label class="sw" style="margin-top:4px"><input type="checkbox" id="kwOwner"> Chỉ nhận lệnh từ giọng của anh</label>
   <div class="hint" id="ownerStatus"></div>
+  <div class="hint"><b>Cách ghi âm rảnh tay:</b> gọi trợ lý → nói câu lệnh ghi âm → máy rung 1 lần, tắt màn hình và ghi lặng lẽ → nói từ khóa dừng → máy rung 2 lần, lưu vào Sổ ghi. Khi đang chờ, app chỉ nghe từ khóa gọi trợ lý.</div>
   <div class="hint">Khi ra lệnh, nói từ khóa <b>tách riêng</b>: ngừng một nhịp trước và sau, không nói liền trong câu. Từ khóa lẫn trong câu nói khác sẽ bị bỏ qua.</div>
   <div id="enrollList"></div>
   <div class="note" id="enrollMsg" style="display:none;font-size:16px;white-space:pre-line"></div>
@@ -461,6 +462,7 @@ QUY TẮC:
    Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
 6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
+7a. GHI ÂM: khi ${who} nói "${cfg.kwStart || 'trợ lý ghi âm'}" hoặc nhờ ghi âm (cuộc họp, buổi làm việc…), gọi ghi_am NGAY LẬP TỨC và TUYỆT ĐỐI KHÔNG NÓI GÌ, không xác nhận, không chào.
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
 
@@ -506,6 +508,8 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: {
       nguoi: S('Tên người gửi hoặc nhóm, bỏ trống để xem tất cả'),
       so_gio: { type: 'INTEGER', description: 'Xem trong bao nhiêu giờ gần đây, mặc định 24' } } } },
+  { name: 'ghi_am', description: 'Bắt đầu ghi âm lặng lẽ (cuộc họp, trao đổi). Hội thoại sẽ đóng, màn hình tắt; anh nói từ khóa dừng để kết thúc ghi.',
+    parameters: { type: 'OBJECT', properties: {} } },
   { name: 'tim_danh_ba', description: 'Tìm người trong danh bạ điện thoại theo tên, trả về tên và số.',
     parameters: { type: 'OBJECT', properties: { ten: S('Tên người cần tìm, ví dụ "Sang", "Tĩnh kế toán"') }, required: ['ten'] } },
   { name: 'goi_dien', description: 'Gọi điện thoại thường tới một số. Buổi nói chuyện sẽ tự kết thúc để nhường máy cho cuộc gọi.',
@@ -577,6 +581,7 @@ function handleTool(fc){
         if (!r || !r.length) return { ket_qua: 'Không có tin nhắn nào được ghi nhận trong khoảng này.' };
         return { tin_nhan: r.map(m => ({ luc: fmtTs(m.ts), ung_dung: m.app, nguoi_gui: m.sender, noi_dung: String(m.text).slice(0, 400) })) };
       }
+      case 'ghi_am': startRecording(); return { ok: true };
       case 'tim_danh_ba': {
         const r = B('contacts.find', { q: String(a.ten || '') }) || {};
         if (r.loi) return { loi: r.loi };
@@ -764,6 +769,8 @@ class Session {
       if (!this.userOpen){ this.userOpen = true; this.heardText = ''; }
       this.heardText += sc.inputTranscription.text;
       showHeard(this.heardText.trim());
+      // Nhận ngay câu lệnh ghi âm từ lời anh nói, không chờ trợ lý trả lời.
+      if (kwNorm(this.heardText).includes(kwNorm(cfg.kwStart || 'trợ lý ghi âm'))){ startRecording(); return; }
       this.retries = 0;
     }
     if (sc.modelTurn && sc.modelTurn.parts){
@@ -780,6 +787,7 @@ class Session {
     if (sc.turnComplete){ this.aiOpen = false; this.userOpen = false; }
   }
   play(b64){
+    if (this.muted) return;
     const i16 = b64ToInt16(b64);
     const f32 = new Float32Array(i16.length);
     for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
@@ -832,6 +840,19 @@ class Session {
   }
 }
 
+// Lệnh ghi âm trong hội thoại: im lặng, đóng hội thoại, nhường micro cho dịch vụ ghi âm.
+function startRecording(){
+  if (startRecording.busy) return;
+  startRecording.busy = true;
+  setTimeout(() => { startRecording.busy = false; }, 3000);
+  if (session){ session.muted = true; session.stopPlayback(); session.stop(); }
+  const r = B('kw.captureStart') || {};
+  if (!r.ok) setState('off', 'Chưa ghi âm được', 'Kiểm tra quyền Micro hoặc công tắc tạm dừng.');
+  else setState('off', '● Đang ghi âm', 'Nói «' + (cfg.kwStop || 'trợ lý dừng ghi') + '» để dừng.');
+  setTimeout(renderRecBtn, 1500);
+}
+const kwNorm = t => ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+  .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(w => /[^aeiouy]y$/.test(w) ? w.slice(0, -1) + 'i' : w).join(' ') + ' ';
 async function startSession(firstText, wake){
   if (session) return;
   if ((B('pause.get') || {}).paused){ setState('off', 'Trợ lý đang tạm dừng', 'Vào Cài đặt bật công tắc trên cùng để dùng lại.'); renderPause(); return; }
@@ -1066,6 +1087,7 @@ $('openAuto').onclick = () => B('open', { what: 'autostart' });
 $('openBattery').onclick = () => B('open', { what: 'battery' });
 $('openApp').onclick = () => B('open', { what: 'app' });
 const ENROLL_NAMES = { wake: 'Gọi trợ lý', start: 'Bắt đầu ghi', stop: 'Dừng ghi' };
+// Cách dùng: gọi trợ lý → nói câu lệnh ghi âm → (máy rung, tắt màn hình, ghi) → nói từ khóa dừng.
 let enrollPoll = 0;
 function renderEnroll(){
   const st = B('kw.enroll.status') || {};
@@ -1075,7 +1097,7 @@ function renderEnroll(){
     : ow.ready ? '✓ Đã có vân giọng của anh (' + ow.n + ' lần nói). Người khác nói từ khóa sẽ bị bỏ qua.'
     : 'Cần dạy tổng cộng ít nhất 3 lần nói (bất kỳ từ khóa nào) để app nhận ra giọng anh. Hiện có ' + (ow.n || 0) + '.';
   const box = $('enrollList'); box.textContent = '';
-  ['wake', 'start', 'stop'].forEach(k => {
+  ['wake', 'stop'].forEach(k => {
     const i = info[k] || { n: 0, need: 3 };
     const row = el('div', 'perm');
     row.appendChild(el('div', 'dot' + (i.ready ? ' ok' : '')));
@@ -1170,7 +1192,7 @@ const kwN = t => ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u036f]
 function kwClash(){
   const w = kwN($('kwWake').value || 'trợ lý ơi'), a = kwN($('kwStart').value || 'trợ lý ghi âm'), b = kwN($('kwStop').value || 'trợ lý dừng ghi');
   if (w === a || w === b || a === b) return 'Ba từ khóa phải khác nhau.';
-  if (a.startsWith(w) || b.startsWith(w)) return 'Từ khóa gọi trợ lý đang là phần đầu của từ khóa ghi âm, nên app sẽ mở trợ lý trước khi anh nói hết câu. Hãy đổi một trong hai.';
+  if (b.startsWith(w)) return 'Từ khóa gọi trợ lý đang là phần đầu của từ khóa dừng ghi. Hãy đổi một trong hai.';
   return '';
 }
 $('saveSet').onclick = () => {

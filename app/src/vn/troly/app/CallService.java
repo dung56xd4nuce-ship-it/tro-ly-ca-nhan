@@ -86,6 +86,14 @@ public class CallService extends AccessibilityService {
         }
     }
 
+    /** Tắt màn hình (khóa máy) khi bắt đầu ghi âm. Không có Trợ năng thì chỉ đưa app về nền. */
+    static void lockScreen() {
+        CallService cs = inst;
+        boolean ok = false;
+        if (cs != null) try { ok = cs.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); } catch (Exception ignored) { }
+        if (!ok) MainActivity.toBack();
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // Không dùng sự kiện màn hình.
