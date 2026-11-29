@@ -80,7 +80,7 @@
   .item .x{flex:1;min-width:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
   .item.done .x{color:var(--mute);text-decoration:line-through}
   .item .d{font-size:13px;color:var(--mute);margin-top:2px}
-  .item .del{flex:none;background:none;border:none;color:var(--mute);font-size:18px;padding:0 4px}
+  .item .del, .perm .del{flex:none;background:none;border:none;color:var(--mute);font-size:18px;padding:0 4px}
   .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
   .addrow .full{grid-column:1/-1}
 
@@ -206,6 +206,10 @@
   <input id="kwStart" placeholder="trợ lý ghi âm">
   <label for="kwStop">Từ khóa dừng ghi âm</label>
   <input id="kwStop" placeholder="trợ lý dừng ghi">
+  <h2 class="sec" style="margin-top:22px">Dạy từ khóa bằng giọng anh</h2>
+  <div class="hint" style="margin-top:0">Nói mỗi cụm 3–5 lần để app quen giọng anh. Sau đó app chỉ nhận khi lời nói giống giọng mẫu, nên ít bỏ sót mà cũng ít nhận nhầm. Nếu thường dùng ở công trường, nên ghi vài mẫu ở đó.</div>
+  <div id="enrollList"></div>
+  <div class="note" id="enrollMsg" style="display:none;font-size:16px"></div>
   <label for="kwSens">Độ nhạy</label>
   <select id="kwSens">
     <option value="cao">Cao: dễ nhận, có thể nhận nhầm</option>
@@ -265,7 +269,7 @@ const native = window.AndroidBridge;
 const mock = (() => {
   const now = Date.now();
   const st = {
-    cfg: { key: '', name: 'anh Dũng', liveModel: 'gemini-3.8-live', textModel: 'gemini-3.7-flash', autoRecord: true, voip: true, daily: true, dailyTime: '21:00', silence: 900, hotword: false, kwStart: 'trợ lý ghi âm', kwStop: 'trợ lý dừng ghi', kwVibrate: true },
+    cfg: { key: '', name: 'anh Dũng', liveModel: 'gemini-3.8-live', textModel: 'gemini-3.7-flash', autoRecord: true, voip: true, daily: true, dailyTime: '21:00', silence: 900, hotword: false, kwStart: 'trợ lý ghi âm', kwStop: 'trợ lý dừng ghi', kwWake: 'trợ lý ơi', kwVibrate: true },
     recs: [
       { id: 2, kind: 'call', ts: now - 3600e3, dur: 185, contact: 'Anh Sang (gọi đến)', number: '', title: 'Chốt ngày phát hành bản vẽ móng', summary: 'Anh Sang báo bản vẽ móng sẽ phát hành thứ Sáu. Cần gửi lại khối lượng trước thứ Năm.', status: 'done', err: '', transcript: 'Tôi: Alo anh Sang.\nBên kia: Bản vẽ móng thứ Sáu em phát hành nhé.', hasAudio: false },
       { id: 1, kind: 'note', ts: now - 86400e3, dur: 60, contact: '', number: '', title: 'Ghi chú 20:10', summary: '', status: 'error', err: 'Gemini báo lỗi 429', transcript: '', hasAudio: true }
@@ -308,6 +312,20 @@ const mock = (() => {
       case 'kw.state': return { on: !!st.cfg.hotword, state: st.cfg.hotword ? 'listening' : 'off', detail: st.cfg.hotword ? 'Nói «' + (st.cfg.kwStart || 'trợ lý ghi âm') + '» để bắt đầu ghi âm.' : '', heard: st.cfg.hotword ? 'trợ lý ghi âm' : '' };
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
       case 'wake.done': return { ok: true };
+      case 'kw.check': return {};
+      case 'kw.enroll.info': {
+        st.en = st.en || { wake: 0, start: 0, stop: 0 };
+        const o = {}; ['wake', 'start', 'stop'].forEach(k => o[k] = { phrase: st.cfg['kw' + k[0].toUpperCase() + k.slice(1)] || '', n: st.en[k], ready: st.en[k] >= 3, stale: false, need: 3 });
+        return o;
+      }
+      case 'kw.enroll.take': st.en = st.en || { wake: 0, start: 0, stop: 0 }; st.enBusy = { key: a.key, t: Date.now() }; return { busy: true };
+      case 'kw.enroll.status': {
+        const b = st.enBusy;
+        if (b && Date.now() - b.t < 1500) return { busy: true, key: b.key, phase: 'speak', msg: '🎙 Nói ngay bây giờ…' };
+        if (b){ st.en[b.key]++; st.enBusy = null; st.enMsg = '✓ Đã lưu mẫu ' + st.en[b.key] + ' (điểm mô hình 31%).'; }
+        return { busy: false, phase: st.enMsg ? 'done' : '', ok: true, msg: st.enMsg || '' };
+      }
+      case 'kw.enroll.clear': st.en[a.key] = 0; return { ok: true };
       case 'note.start': st.rec = { active: true, kind: 'note', since: Date.now() }; return { ok: true };
       case 'note.stop': st.rec = { active: false, kind: '', since: 0 }; return { ok: true };
       default: return { ok: true };
@@ -951,12 +969,59 @@ function renderSettings(){
   $('kwWake').value = cfg.kwWake || ''; $('kwOn').checked = !!cfg.hotword; $('kwStart').value = cfg.kwStart || ''; $('kwStop').value = cfg.kwStop || '';
   $('kwVibrate').checked = cfg.kwVibrate !== false;
   $('kwSens').value = cfg.kwSens || 'vua';
+  renderEnroll();
   renderKw();
 }
 $('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800); };
 $('openAuto').onclick = () => B('open', { what: 'autostart' });
 $('openBattery').onclick = () => B('open', { what: 'battery' });
 $('openApp').onclick = () => B('open', { what: 'app' });
+const ENROLL_NAMES = { wake: 'Gọi trợ lý', start: 'Bắt đầu ghi', stop: 'Dừng ghi' };
+let enrollPoll = 0;
+function renderEnroll(){
+  const st = B('kw.enroll.status') || {};
+  const info = B('kw.enroll.info') || {};
+  const box = $('enrollList'); box.textContent = '';
+  ['wake', 'start', 'stop'].forEach(k => {
+    const i = info[k] || { n: 0, need: 3 };
+    const row = el('div', 'perm');
+    row.appendChild(el('div', 'dot' + (i.ready ? ' ok' : '')));
+    const x = el('div', 'x');
+    x.appendChild(el('b', '', ENROLL_NAMES[k] + ': «' + (i.phrase || '') + '»'));
+    x.appendChild(el('span', '', i.stale ? 'Đã đổi cụm từ, cần dạy lại' : i.ready
+      ? i.n + ' mẫu · đang so theo giọng anh' : (i.n ? i.n + '/' + i.need + ' mẫu' : 'Chưa dạy')));
+    row.appendChild(x);
+    const go = el('button', 'btn' + (i.ready ? '' : ' primary'), st.busy && st.key === k ? 'Đang nghe…' : (i.n ? 'Thêm mẫu' : 'Ghi mẫu'));
+    go.disabled = !!st.busy;
+    go.onclick = () => enrollTake(k);
+    row.appendChild(go);
+    if (i.n || i.stale){
+      const del = el('button', 'del', '×'); del.setAttribute('aria-label', 'Xóa mẫu');
+      del.onclick = () => {
+        if (!del.dataset.armed){ del.dataset.armed = '1'; del.textContent = 'Xóa?'; setTimeout(() => { del.dataset.armed = ''; del.textContent = '×'; }, 2500); return; }
+        B('kw.enroll.clear', { key: k }); renderEnroll();
+      };
+      row.appendChild(del);
+    }
+    box.appendChild(row);
+  });
+  const m = $('enrollMsg');
+  if (st.msg && (st.busy || st.phase === 'done')){
+    m.style.display = 'block'; m.textContent = st.msg;
+    m.style.borderColor = st.busy ? 'var(--wait)' : (st.ok ? 'var(--listen)' : 'var(--err)');
+  }
+  if (!st.busy && enrollPoll){ clearInterval(enrollPoll); enrollPoll = 0; }
+}
+function enrollTake(k){
+  const clash = kwClash();
+  if (clash){ alert(clash); return; }
+  B('config.set', { kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwWake: $('kwWake').value.trim() });
+  const miss = B('kw.check', { wake: $('kwWake').value, start: $('kwStart').value, stop: $('kwStop').value }) || {};
+  if (miss[k]){ alert('Máy không biết từ "' + miss[k].join('", "') + '". Hãy đổi từ khóa này trước khi dạy.'); return; }
+  B('kw.enroll.take', { key: k });
+  renderEnroll();
+  if (!enrollPoll) enrollPoll = setInterval(renderEnroll, 300);
+}
 const KW_STATE = { off: 'Đang tắt', loading: 'Đang nạp mô hình tiếng Việt (lần đầu mất vài giây)…', listening: '🟢 Đang nghe từ khóa',
   capturing: '🔴 Đang ghi âm', paused: '⏸ Tạm dừng', error: '⚠ Có lỗi' };
 function renderKw(){
@@ -1024,6 +1089,7 @@ $('wipe').onclick = () => {
 window.onNative = what => {
   if (what === 'rec'){ renderRecBtn(); }
   if (what === 'kw' && $('vSet').classList.contains('on')) renderKw();
+  if (what === 'enroll' && $('vSet').classList.contains('on')) renderEnroll();
   if (what === 'records'){
     if ($('vLog').classList.contains('on')) renderLog();
     if ($('vTasks').classList.contains('on')) renderTasks();

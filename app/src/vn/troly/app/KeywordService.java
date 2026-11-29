@@ -179,48 +179,6 @@ public class KeywordService extends Service {
         } catch (Exception ignored) { }
     }
 
-    // ---------- mô hình ----------
-
-    /** Chép mô hình tiếng Việt từ trong app ra bộ nhớ máy (một lần, vài giây). */
-    private File ensureModel() throws IOException {
-        File dir = new File(getFilesDir(), "vosk-vn");
-        File ok = new File(dir, ".ok");
-        if (ok.exists()) return dir;
-        deleteTree(dir);
-        copyAssets(getAssets(), "vosk-vn", dir);
-        if (!new File(dir, "am").exists() && !new File(dir, "conf").exists()) {
-            throw new IOException("App chưa có mô hình nhận dạng tiếng Việt");
-        }
-        new FileOutputStream(ok).close();
-        return dir;
-    }
-
-    private static void copyAssets(AssetManager am, String path, File dst) throws IOException {
-        String[] list = am.list(path);
-        if (list == null || list.length == 0) {
-            dst.getParentFile().mkdirs();
-            InputStream in = am.open(path);
-            OutputStream out = new FileOutputStream(dst);
-            try {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            } finally {
-                in.close();
-                out.close();
-            }
-            return;
-        }
-        dst.mkdirs();
-        for (String s : list) copyAssets(am, path + "/" + s, new File(dst, s));
-    }
-
-    private static void deleteTree(File f) {
-        File[] k = f.listFiles();
-        if (k != null) for (File x : k) deleteTree(x);
-        f.delete();
-    }
-
     // ---------- so khớp từ khóa ----------
 
     /** Bỏ dấu, chữ thường, coi "y" cuối âm tiết như "i" (lý = lí). */
@@ -310,13 +268,24 @@ public class KeywordService extends Service {
         return a.toString();
     }
 
+    /** Độ giống giọng mẫu tối thiểu theo độ nhạy. */
+    private static float simNeed(Context c) {
+        String s = Cfg.kwSensitivity(c);
+        return "cao".equals(s) ? 0.30f : "thap".equals(s) ? 0.50f : 0.40f;
+    }
+
+    private static float sensFactor(Context c) {
+        String s = Cfg.kwSensitivity(c);
+        return "cao".equals(s) ? 0.7f : "thap".equals(s) ? 1.4f : 1f;
+    }
+
     private static float threshold(Context c) {
         String s = Cfg.kwSensitivity(c);
         return "cao".equals(s) ? 0.12f : "thap".equals(s) ? 0.45f : 0.22f;
     }
 
     /** Độ tin trung bình của các từ khớp cụm khóa trong kết quả, hoặc -1 nếu không khớp. */
-    private static float matchConf(org.json.JSONArray words, String keyNorm) {
+    static float matchConf(org.json.JSONArray words, String keyNorm) {
         String[] key = keyNorm.trim().split(" ");
         if (words == null || key.length == 0 || key[0].isEmpty()) return -1;
         for (int i = 0; i + key.length <= words.length(); i++) {
@@ -347,7 +316,7 @@ public class KeywordService extends Service {
     // ---------- vòng nghe ----------
 
     private boolean shouldPause() {
-        if (MainActivity.live || Rec.active() || System.currentTimeMillis() < holdUntil) return true;
+        if (MainActivity.live || Rec.active() || Enroll.busy || System.currentTimeMillis() < holdUntil) return true;
         int mode = ((AudioManager) getSystemService(AUDIO_SERVICE)).getMode();
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION;
     }
@@ -360,10 +329,12 @@ public class KeywordService extends Service {
         File file = null;
         int peak = 0;
         short[] buf = new short[3200]; // 0,2 giây
+        short[] ring = new short[16000 * 4]; // 4 giây gần nhất, để so với mẫu giọng
+        int ringPos = 0;
+        boolean ringFull = false;
         try {
             setState("loading", "Đang nạp mô hình tiếng Việt…");
-            try { LibVosk.vosk_set_log_level(-1); } catch (Throwable ignored) { }
-            model = new Model(ensureModel().getAbsolutePath());
+            model = KwModel.model(this);
             String lastKeys = "", lastGrammar = "";
             while (run) {
                 String kStart = kw(Cfg.kwStart(this)), kStop = kw(Cfg.kwStop(this)), kWake = kw(Cfg.kwWake(this));
@@ -412,6 +383,7 @@ public class KeywordService extends Service {
                 int n = ar.read(buf, 0, buf.length);
                 if (n <= 0) { Thread.sleep(50); continue; }
 
+                for (int i = 0; i < n; i++) { ring[ringPos++] = buf[i]; if (ringPos == ring.length) { ringPos = 0; ringFull = true; } }
                 if (cap) {
                     aac.write(buf, n);
                     for (int i = 0; i < n; i += 4) peak = Math.max(peak, Math.abs(buf[i]));
@@ -424,18 +396,41 @@ public class KeywordService extends Service {
                     try { res = new JSONObject(rec.getResult()); } catch (Exception e) { res = new JSONObject(); }
                     String text = res.optString("text").trim();
                     org.json.JSONArray words = res.optJSONArray("result");
-                    float th = threshold(this);
-                    cStart = matchConf(words, kStart); cWake = matchConf(words, kWake); cStop = matchConf(words, kStop);
-                    float best = Math.max(cStart, Math.max(cWake, cStop));
+                    short[] last = null;
+                    String[] keyIds = {"wake", "start", "stop"};
+                    String[] keyNorms = {kWake, kStart, kStop};
+                    float[] out = {-1, -1, -1};
+                    String note = null;
+                    for (int q = 0; q < 3; q++) {
+                        float c = matchConf(words, keyNorms[q]);
+                        if (c < 0) continue;
+                        KwModel.Set ms = KwModel.get(this, keyIds[q]);
+                        boolean ok;
+                        String info;
+                        if (ms.ready(KwModel.phrase(this, keyIds[q]))) {
+                            if (last == null) {
+                                last = new short[ringFull ? ring.length : ringPos];
+                                if (ringFull) {
+                                    System.arraycopy(ring, ringPos, last, 0, ring.length - ringPos);
+                                    System.arraycopy(ring, 0, last, ring.length - ringPos, ringPos);
+                                } else System.arraycopy(ring, 0, last, 0, ringPos);
+                            }
+                            float sim = ms.similarity(last, last.length);
+                            float need = simNeed(this);
+                            ok = c >= ms.confThr() * sensFactor(this) && sim >= need;
+                            info = "giống giọng mẫu " + Math.round(sim * 100) + "% (cần " + Math.round(need * 100) + "%), điểm mô hình " + Math.round(c * 100) + "%";
+                        } else {
+                            ok = c >= threshold(this);
+                            info = "độ tin " + Math.round(c * 100) + "% (chưa dạy giọng)";
+                        }
+                        if (ok) out[q] = c;
+                        if (note == null || ok) note = info + (ok ? " ✓" : " · bỏ qua");
+                    }
+                    cWake = out[0]; cStart = out[1]; cStop = out[2];
                     if (!text.isEmpty() && !"[unk]".equals(text)) {
-                        heard = best >= 0
-                                ? text.replace("[unk]", "…") + " · độ tin " + Math.round(best * 100) + "%" + (best >= th ? " ✓" : " (thấp, bỏ qua)")
-                                : text.replace("[unk]", "…") + " (không đủ từ khóa)";
+                        heard = text.replace("[unk]", "…") + " · " + (note == null ? "không đủ từ khóa" : note);
                         MainActivity.notifyJs("kw");
                     }
-                    if (cStart < th) cStart = -1;
-                    if (cWake < th) cWake = -1;
-                    if (cStop < th) cStop = -1;
                 }
 
                 if (stopReq) {
@@ -481,7 +476,6 @@ public class KeywordService extends Service {
             if (aac != null) finish(aac, file, peak);
             if (ar != null) { try { ar.stop(); } catch (Exception ignored) { } ar.release(); }
             if (rec != null) try { rec.close(); } catch (Throwable ignored) { }
-            if (model != null) try { model.close(); } catch (Throwable ignored) { }
             if (!"error".equals(state)) state = "off";
             MainActivity.notifyJs("kw");
             MainActivity.notifyJs("rec");

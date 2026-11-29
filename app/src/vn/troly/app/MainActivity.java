@@ -485,6 +485,15 @@ public class MainActivity extends Activity {
                 }
                 return o;
             }
+            case "kw.enroll.info": return Enroll.info(this);
+            case "kw.enroll.status": return Enroll.status();
+            case "kw.enroll.take": {
+                String k = a.optString("key");
+                if (!java.util.Arrays.asList(KwModel.KEYS).contains(k)) throw new IllegalArgumentException("Sai từ khóa");
+                Enroll.start(this, k);
+                return Enroll.status();
+            }
+            case "kw.enroll.clear": KwModel.clear(this, a.optString("key")); return "{\"ok\":true}";
             case "kw.stopCapture":
                 startService(new Intent(this, KeywordService.class).setAction(KeywordService.STOP_CAPTURE));
                 return "{\"ok\":true}";
