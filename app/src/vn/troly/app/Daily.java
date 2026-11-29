@@ -38,7 +38,10 @@ public class Daily extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         String a = i == null ? null : i.getAction();
         if (ACTION.equals(a)) Brain.runDaily(c, false);
-        else Reminders.rescheduleAll(c);
+        else {
+            Reminders.rescheduleAll(c);
+            if (Cfg.hotword(c)) KeywordService.start(c);
+        }
         schedule(c);
     }
 }

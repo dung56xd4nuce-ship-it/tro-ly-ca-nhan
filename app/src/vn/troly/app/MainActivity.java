@@ -145,6 +145,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         current = this;
+        if (Cfg.hotword(this) && ("off".equals(KeywordService.state) || "error".equals(KeywordService.state))) KeywordService.start(this);
         notifyJs("perms");
         notifyJs("records");
     }
@@ -285,6 +286,8 @@ public class MainActivity extends Activity {
                 o.put("silence", Cfg.silence(this));
                 o.put("autoRemind", Cfg.autoRemind(this)); o.put("clockBackup", Cfg.clockBackup(this));
                 o.put("remindInSilent", Cfg.remindInSilent(this));
+                o.put("hotword", Cfg.hotword(this)); o.put("kwStart", Cfg.kwStart(this));
+                o.put("kwStop", Cfg.kwStop(this)); o.put("kwVibrate", Cfg.kwVibrate(this));
                 return o;
             }
             case "config.set": {
@@ -301,6 +304,9 @@ public class MainActivity extends Activity {
                 if (a.has("autoRemind")) e.putBoolean("autoRemind", a.getBoolean("autoRemind"));
                 if (a.has("clockBackup")) e.putBoolean("clockBackup", a.getBoolean("clockBackup"));
                 if (a.has("remindInSilent")) e.putBoolean("remindInSilent", a.getBoolean("remindInSilent"));
+                if (a.has("kwStart") && a.getString("kwStart").trim().length() > 0) e.putString("kwStart", a.getString("kwStart").trim());
+                if (a.has("kwStop") && a.getString("kwStop").trim().length() > 0) e.putString("kwStop", a.getString("kwStop").trim());
+                if (a.has("kwVibrate")) e.putBoolean("kwVibrate", a.getBoolean("kwVibrate"));
                 e.commit();
                 Daily.schedule(this);
                 Brain.kick(this);
@@ -400,9 +406,35 @@ public class MainActivity extends Activity {
                         a.optString("person"), a.optInt("limit", 40));
             case "rec.state": {
                 JSONObject o = new JSONObject();
-                o.put("active", Rec.active()); o.put("kind", Rec.kind()); o.put("since", Rec.startedAt());
+                if (KeywordService.capturing()) {
+                    o.put("active", true); o.put("kind", "kw"); o.put("since", KeywordService.captureStart);
+                } else {
+                    o.put("active", Rec.active()); o.put("kind", Rec.kind()); o.put("since", Rec.startedAt());
+                }
                 return o;
             }
+            case "kw.state": {
+                JSONObject o = new JSONObject();
+                o.put("on", Cfg.hotword(this)); o.put("state", KeywordService.state);
+                o.put("detail", KeywordService.detail); o.put("heard", KeywordService.heard);
+                return o;
+            }
+            case "kw.set": {
+                final boolean on = a.optBoolean("on");
+                Cfg.sp(this).edit().putBoolean("hotword", on).commit();
+                if (on) {
+                    final boolean[] ok = {false};
+                    final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                    runOnUiThread(() -> { ok[0] = KeywordService.start(MainActivity.this); latch.countDown(); });
+                    latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
+                    return new JSONObject().put("ok", ok[0]).put("detail", KeywordService.detail);
+                }
+                KeywordService.stop(this);
+                return "{\"ok\":true}";
+            }
+            case "kw.stopCapture":
+                startService(new Intent(this, KeywordService.class).setAction(KeywordService.STOP_CAPTURE));
+                return "{\"ok\":true}";
             case "note.start": {
                 final boolean[] ok = {false};
                 final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);

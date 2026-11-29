@@ -194,6 +194,19 @@
   <label for="silence">Im lặng bao lâu thì trợ lý trả lời (ms)</label>
   <input id="silence" type="number" min="400" max="4000" step="100">
 
+  <h2 class="sec">Nghe từ khóa (ghi âm rảnh tay)</h2>
+  <label class="sw"><input type="checkbox" id="kwOn"> Bật nghe từ khóa</label>
+  <div class="note" id="kwBox" style="margin-top:10px">
+    <div id="kwStatus">Đang tắt</div>
+    <div class="hint" id="kwHeard"></div>
+  </div>
+  <label for="kwStart">Từ khóa bắt đầu ghi âm</label>
+  <input id="kwStart" placeholder="trợ lý ghi âm">
+  <label for="kwStop">Từ khóa dừng ghi âm</label>
+  <input id="kwStop" placeholder="trợ lý dừng ghi">
+  <label class="sw"><input type="checkbox" id="kwVibrate"> Rung nhẹ khi bắt đầu (1 lần) và khi dừng (2 lần)</label>
+  <div class="hint">App nhận từ khóa ngay trên máy, không gửi âm thanh xung quanh đi đâu và không phát ra tiếng. Chỉ đoạn ghi giữa hai từ khóa mới được gửi Gemini để chép lời, rồi lưu vào Sổ ghi. Nên chọn cụm 3–4 tiếng ít gặp trong câu nói thường ngày. Dòng "Vừa nghe được" ở trên giúp anh kiểm tra máy nhận đúng chưa. Chế độ này tốn pin hơn; tự tạm dừng khi đang gọi điện hoặc nói chuyện với trợ lý.</div>
+
   <h2 class="sec">Ghi nhận tự động</h2>
   <label class="sw"><input type="checkbox" id="autoRecord"> Tự ghi âm khi có cuộc gọi điện thoại</label>
   <label class="sw"><input type="checkbox" id="voip"> Ghi cả cuộc gọi Zalo, Messenger… (cần quyền đọc thông báo)</label>
@@ -242,7 +255,7 @@ const native = window.AndroidBridge;
 const mock = (() => {
   const now = Date.now();
   const st = {
-    cfg: { key: '', name: 'anh Dũng', liveModel: 'gemini-3.8-live', textModel: 'gemini-3.7-flash', autoRecord: true, voip: true, daily: true, dailyTime: '21:00', silence: 900 },
+    cfg: { key: '', name: 'anh Dũng', liveModel: 'gemini-3.8-live', textModel: 'gemini-3.7-flash', autoRecord: true, voip: true, daily: true, dailyTime: '21:00', silence: 900, hotword: false, kwStart: 'trợ lý ghi âm', kwStop: 'trợ lý dừng ghi', kwVibrate: true },
     recs: [
       { id: 2, kind: 'call', ts: now - 3600e3, dur: 185, contact: 'Anh Sang (gọi đến)', number: '', title: 'Chốt ngày phát hành bản vẽ móng', summary: 'Anh Sang báo bản vẽ móng sẽ phát hành thứ Sáu. Cần gửi lại khối lượng trước thứ Năm.', status: 'done', err: '', transcript: 'Tôi: Alo anh Sang.\nBên kia: Bản vẽ móng thứ Sáu em phát hành nhé.', hasAudio: false },
       { id: 1, kind: 'note', ts: now - 86400e3, dur: 60, contact: '', number: '', title: 'Ghi chú 20:10', summary: '', status: 'error', err: 'Gemini báo lỗi 429', transcript: '', hasAudio: true }
@@ -282,6 +295,8 @@ const mock = (() => {
       case 'item.del': st.items = st.items.filter(i => i.id !== a.id); return { ok: true };
       case 'messages': return [];
       case 'rec.state': return st.rec;
+      case 'kw.state': return { on: !!st.cfg.hotword, state: st.cfg.hotword ? 'listening' : 'off', detail: st.cfg.hotword ? 'Nói «' + (st.cfg.kwStart || 'trợ lý ghi âm') + '» để bắt đầu ghi âm.' : '', heard: st.cfg.hotword ? 'trợ lý ghi âm' : '' };
+      case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
       case 'note.start': st.rec = { active: true, kind: 'note', since: Date.now() }; return { ok: true };
       case 'note.stop': st.rec = { active: false, kind: '', since: 0 }; return { ok: true };
       default: return { ok: true };
@@ -741,15 +756,17 @@ $('logChips').addEventListener('click', e => {
 function renderRecBtn(){
   const st = B('rec.state');
   $('recBadge').classList.toggle('on', !!st.active);
-  $('recBadge').textContent = st.kind === 'call' ? '● Đang ghi cuộc gọi' : '● Đang ghi âm';
+  $('recBadge').textContent = st.kind === 'call' ? '● Đang ghi cuộc gọi' : (st.kind === 'kw' ? '● Đang ghi (từ khóa)' : '● Đang ghi âm');
   const nb = $('noteBtn');
-  nb.classList.toggle('rec', st.active && st.kind === 'note');
-  nb.textContent = st.active && st.kind === 'note' ? 'Dừng và lưu ghi chú' : 'Ghi âm ghi chú';
+  const mine = st.active && (st.kind === 'note' || st.kind === 'kw');
+  nb.classList.toggle('rec', mine);
+  nb.textContent = mine ? 'Dừng và lưu ghi chú' : 'Ghi âm ghi chú';
   nb.disabled = st.active && st.kind === 'call';
 }
 $('noteBtn').onclick = () => {
   const st = B('rec.state');
-  if (st.active && st.kind === 'note'){ B('note.stop'); }
+  if (st.active && st.kind === 'kw'){ B('kw.stopCapture'); }
+  else if (st.active && st.kind === 'note'){ B('note.stop'); }
   else {
     if (session) session.stop();
     const r = B('note.start');
@@ -912,11 +929,32 @@ function renderSettings(){
   $('dailyTime').value = cfg.dailyTime || '21:00';
   $('autoRemind').checked = cfg.autoRemind !== false; $('clockBackup').checked = !!cfg.clockBackup;
   $('remindInSilent').checked = !!cfg.remindInSilent;
+  $('kwOn').checked = !!cfg.hotword; $('kwStart').value = cfg.kwStart || ''; $('kwStop').value = cfg.kwStop || '';
+  $('kwVibrate').checked = cfg.kwVibrate !== false;
+  renderKw();
 }
 $('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800); };
 $('openAuto').onclick = () => B('open', { what: 'autostart' });
 $('openBattery').onclick = () => B('open', { what: 'battery' });
 $('openApp').onclick = () => B('open', { what: 'app' });
+const KW_STATE = { off: 'Đang tắt', loading: 'Đang nạp mô hình tiếng Việt (lần đầu mất vài giây)…', listening: '🟢 Đang nghe từ khóa',
+  capturing: '🔴 Đang ghi âm', paused: '⏸ Tạm dừng', error: '⚠ Có lỗi' };
+function renderKw(){
+  const k = B('kw.state') || {};
+  const on = !!k.on;
+  $('kwStatus').textContent = (on || k.state === 'error' ? (KW_STATE[k.state] || k.state) : 'Đang tắt') + (k.detail && on ? ' · ' + k.detail : '');
+  $('kwHeard').textContent = on && k.heard ? 'Vừa nghe được: "' + k.heard + '"' : '';
+}
+setInterval(() => { if ($('vSet').classList.contains('on')) renderKw(); }, 1000);
+$('kwOn').onchange = () => {
+  const on = $('kwOn').checked;
+  if (on){
+    B('config.set', { kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked });
+  }
+  const r = B('kw.set', { on });
+  if (on && r && r.ok === false){ $('kwOn').checked = false; B('kw.set', { on: false }); }
+  setTimeout(renderKw, 300);
+};
 $('openMiui').onclick = () => B('open', { what: 'miui' });
 $('testRemind').onclick = () => {
   B('remind.test');
@@ -931,7 +969,8 @@ $('saveSet').onclick = () => {
     silence: Math.max(400, Math.min(4000, parseInt($('silence').value, 10) || 900)),
     autoRecord: $('autoRecord').checked, voip: $('voip').checked, daily: $('daily').checked,
     dailyTime: $('dailyTime').value || '21:00',
-    autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked
+    autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked,
+    kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked
   });
   cfg = B('config.get');
   const b = $('saveSet'); b.textContent = 'Đã lưu ✓';
@@ -946,6 +985,7 @@ $('wipe').onclick = () => {
 // ---------- sự kiện từ Android ----------
 window.onNative = what => {
   if (what === 'rec'){ renderRecBtn(); }
+  if (what === 'kw' && $('vSet').classList.contains('on')) renderKw();
   if (what === 'records'){
     if ($('vLog').classList.contains('on')) renderLog();
     if ($('vTasks').classList.contains('on')) renderTasks();

@@ -26,6 +26,10 @@ final class Cfg {
     static boolean autoRemind(Context c) { return sp(c).getBoolean("autoRemind", true); }
     static boolean clockBackup(Context c) { return sp(c).getBoolean("clockBackup", false); }
     static boolean remindInSilent(Context c) { return sp(c).getBoolean("remindInSilent", false); }
+    static boolean hotword(Context c) { return sp(c).getBoolean("hotword", false); }
+    static String kwStart(Context c) { return sp(c).getString("kwStart", "trợ lý ghi âm"); }
+    static String kwStop(Context c) { return sp(c).getString("kwStop", "trợ lý dừng ghi"); }
+    static boolean kwVibrate(Context c) { return sp(c).getBoolean("kwVibrate", true); }
 
     static String owner(Context c) {
         String n = name(c);
