@@ -30,6 +30,9 @@ final class Enroll {
     static JSONObject info(Context c) {
         JSONObject o = new JSONObject();
         try {
+            KwModel.Owner ow = KwModel.owner(c);
+            o.put("owner", new JSONObject().put("ready", ow != null).put("n", ow == null ? 0 : ow.n)
+                    .put("hasModel", KwModel.spk(c) != null));
             for (String k : KwModel.KEYS) {
                 KwModel.Set s = KwModel.get(c, k);
                 String cur = KwModel.phrase(c, k);
@@ -163,11 +166,15 @@ final class Enroll {
         g.put("[unk]");
         Recognizer r = new Recognizer(KwModel.model(c), 16000f, g.toString());
         float conf;
+        float[] spkVec = null;
         try {
             r.setWords(true);
+            org.vosk.SpeakerModel sm = KwModel.spk(c);
+            if (sm != null) try { r.setSpeakerModel(sm); } catch (Throwable ignored) { }
             r.acceptWaveForm(all, len);
             JSONObject res = new JSONObject(r.getFinalResult());
             conf = KeywordService.matchConf(res.optJSONArray("result"), KeywordService.kw(phrase));
+            spkVec = KeywordService.spkVec(res);
         } finally {
             r.close();
         }
@@ -185,11 +192,14 @@ final class Enroll {
                 return;
             }
         }
-        KwModel.Set s = KwModel.add(c, k, phrase, feat, conf);
+        KwModel.Set s = KwModel.add(c, k, phrase, feat, conf, spkVec);
+        KwModel.Owner ow = KwModel.owner(c);
+        if (spkVec == null) warn += " (Đoạn nói hơi ngắn nên chưa lấy được vân giọng.)";
         String tail = s.size() >= KwModel.MIN_TAKES
                 ? (s.size() < 5 ? " Đã dùng được; nói thêm vài lần nữa sẽ chuẩn hơn." : " Đã đủ mẫu.")
                 : " Cần thêm " + (KwModel.MIN_TAKES - s.size()) + " lần.";
-        done(true, "✓ Đã lưu mẫu " + s.size() + " (điểm mô hình " + Math.round(conf * 100) + "%)." + tail + warn);
+        String own = ow == null ? " Vân giọng: cần thêm lần dạy." : " Vân giọng chủ máy: " + ow.n + " lần ✓.";
+        done(true, "✓ Đã lưu mẫu " + s.size() + " (điểm mô hình " + Math.round(conf * 100) + "%)." + tail + own + warn);
     }
 
     private static final int MIN_CHECK = 3;

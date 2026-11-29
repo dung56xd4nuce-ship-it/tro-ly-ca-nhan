@@ -225,6 +225,9 @@
   <input id="kwStop" placeholder="trợ lý dừng ghi">
   <h2 class="sec" style="margin-top:22px">Dạy từ khóa bằng giọng anh</h2>
   <div class="hint" style="margin-top:0">Nói mỗi cụm 3–5 lần để app quen giọng anh. Sau đó app chỉ nhận khi lời nói giống giọng mẫu, nên ít bỏ sót mà cũng ít nhận nhầm. Nếu thường dùng ở công trường, nên ghi vài mẫu ở đó.</div>
+  <label class="sw" style="margin-top:4px"><input type="checkbox" id="kwOwner"> Chỉ nhận lệnh từ giọng của anh</label>
+  <div class="hint" id="ownerStatus"></div>
+  <div class="hint">Khi ra lệnh, nói từ khóa <b>tách riêng</b>: ngừng một nhịp trước và sau, không nói liền trong câu. Từ khóa lẫn trong câu nói khác sẽ bị bỏ qua.</div>
   <div id="enrollList"></div>
   <div class="note" id="enrollMsg" style="display:none;font-size:16px;white-space:pre-line"></div>
   <label for="kwSens">Độ nhạy</label>
@@ -345,7 +348,7 @@ const mock = (() => {
       case 'kw.check': return {};
       case 'kw.enroll.info': {
         st.en = st.en || { wake: 0, start: 0, stop: 0 };
-        const o = {}; ['wake', 'start', 'stop'].forEach(k => o[k] = { phrase: st.cfg['kw' + k[0].toUpperCase() + k.slice(1)] || '', n: st.en[k], ready: st.en[k] >= 3, stale: false, need: 3 });
+        const o = { owner: { hasModel: true, ready: (st.en.wake + st.en.start + st.en.stop) >= 3, n: st.en.wake + st.en.start + st.en.stop } }; ['wake', 'start', 'stop'].forEach(k => o[k] = { phrase: st.cfg['kw' + k[0].toUpperCase() + k.slice(1)] || '', n: st.en[k], ready: st.en[k] >= 3, stale: false, need: 3 });
         return o;
       }
       case 'kw.enroll.take': st.en = st.en || { wake: 0, start: 0, stop: 0 }; st.enBusy = { key: a.key, t: Date.now() }; return { busy: true };
@@ -1054,6 +1057,7 @@ function renderSettings(){
   $('kwWake').value = cfg.kwWake || ''; $('kwOn').checked = !!cfg.hotword; $('kwStart').value = cfg.kwStart || ''; $('kwStop').value = cfg.kwStop || '';
   $('kwVibrate').checked = cfg.kwVibrate !== false;
   $('kwSens').value = cfg.kwSens || 'vua';
+  $('kwOwner').checked = cfg.kwOwner !== false;
   renderEnroll();
   renderKw();
 }
@@ -1066,6 +1070,10 @@ let enrollPoll = 0;
 function renderEnroll(){
   const st = B('kw.enroll.status') || {};
   const info = B('kw.enroll.info') || {};
+  const ow = info.owner || {};
+  $('ownerStatus').textContent = !ow.hasModel ? 'Máy chưa có mô hình nhận giọng.'
+    : ow.ready ? '✓ Đã có vân giọng của anh (' + ow.n + ' lần nói). Người khác nói từ khóa sẽ bị bỏ qua.'
+    : 'Cần dạy tổng cộng ít nhất 3 lần nói (bất kỳ từ khóa nào) để app nhận ra giọng anh. Hiện có ' + (ow.n || 0) + '.';
   const box = $('enrollList'); box.textContent = '';
   ['wake', 'start', 'stop'].forEach(k => {
     const i = info[k] || { n: 0, need: 3 };
@@ -1117,6 +1125,7 @@ function renderKw(){
 }
 setInterval(() => { if ($('vSet').classList.contains('on')) renderKw(); }, 1000);
 $('kwSens').onchange = () => B('config.set', { kwSens: $('kwSens').value });
+$('kwOwner').onchange = () => B('config.set', { kwOwner: $('kwOwner').checked });
 $('kwOn').onchange = () => {
   const on = $('kwOn').checked;
   if (on){

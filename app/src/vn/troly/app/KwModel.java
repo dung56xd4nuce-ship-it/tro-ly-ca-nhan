@@ -8,6 +8,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.vosk.LibVosk;
 import org.vosk.Model;
+import org.vosk.SpeakerModel;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -25,6 +26,10 @@ final class KwModel {
     static final String[] KEYS = {"wake", "start", "stop"};
     static final int MIN_TAKES = 3, MAX_TAKES = 8;
     private static Model model;
+    private static SpeakerModel spk;
+    private static boolean spkTried;
+    private static Owner owner;
+    private static boolean ownerDirty = true;
     private static final java.util.Map<String, Set> cache = new java.util.HashMap<>();
 
     private KwModel() {}
@@ -35,18 +40,86 @@ final class KwModel {
         if (model != null) return model;
         Context c = ctx.getApplicationContext();
         try { LibVosk.vosk_set_log_level(-1); } catch (Throwable ignored) { }
-        model = new Model(ensureFiles(c).getAbsolutePath());
+        model = new Model(ensureFiles(c, "vosk-vn", "am").getAbsolutePath());
         return model;
     }
 
+    /** Mô hình nhận dạng người nói (có thể không có: khi đó trả null). */
+    static synchronized SpeakerModel spk(Context ctx) {
+        if (spk != null || spkTried) return spk;
+        spkTried = true;
+        try {
+            spk = new SpeakerModel(ensureFiles(ctx.getApplicationContext(), "vosk-spk", "final.ext.raw").getAbsolutePath());
+        } catch (Throwable e) {
+            spk = null;
+        }
+        return spk;
+    }
+
+    // ---------- dấu vân giọng của chủ máy ----------
+
+    static final class Owner {
+        float[] center;
+        float thr;
+        int n;
+    }
+
+    private static float[] unit(float[] v) {
+        double s = 0;
+        for (float x : v) s += x * x;
+        float n = (float) Math.sqrt(s + 1e-9);
+        float[] o = new float[v.length];
+        for (int i = 0; i < v.length; i++) o[i] = v[i] / n;
+        return o;
+    }
+
+    static float cos(float[] a, float[] b) {
+        if (a == null || b == null || a.length != b.length) return -1;
+        float[] x = unit(a), y = unit(b);
+        float s = 0;
+        for (int i = 0; i < x.length; i++) s += x[i] * y[i];
+        return s;
+    }
+
+    private static float[] mean(List<float[]> vs, int skip) {
+        float[] m = null;
+        int n = 0;
+        for (int i = 0; i < vs.size(); i++) {
+            if (i == skip) continue;
+            float[] u = unit(vs.get(i));
+            if (m == null) m = new float[u.length];
+            for (int j = 0; j < u.length; j++) m[j] += u[j];
+            n++;
+        }
+        return n == 0 ? null : m;
+    }
+
+    /** Dấu vân giọng gom từ mọi lần dạy (cả 3 từ khóa). Cần ít nhất 3 lần nói có vân giọng. */
+    static synchronized Owner owner(Context c) {
+        if (!ownerDirty) return owner;
+        ownerDirty = false;
+        List<float[]> all = new ArrayList<>();
+        for (String k : KEYS) all.addAll(get(c, k).spks);
+        if (all.size() < 3) { owner = null; return null; }
+        Owner o = new Owner();
+        o.center = mean(all, -1);
+        o.n = all.size();
+        // Ngưỡng: lần dạy kém giống nhất so với các lần còn lại, trừ một khoảng an toàn.
+        float min = 1f;
+        for (int i = 0; i < all.size(); i++) min = Math.min(min, cos(all.get(i), mean(all, i)));
+        o.thr = Math.max(0.15f, Math.min(0.8f, min - 0.08f));
+        owner = o;
+        return o;
+    }
+
     /** Chép mô hình từ trong app ra bộ nhớ máy (một lần, vài giây). */
-    private static File ensureFiles(Context c) throws IOException {
-        File dir = new File(c.getFilesDir(), "vosk-vn");
+    private static File ensureFiles(Context c, String name, String mustHave) throws IOException {
+        File dir = new File(c.getFilesDir(), name);
         File ok = new File(dir, ".ok");
         if (ok.exists()) return dir;
         deleteTree(dir);
-        copyAssets(c.getAssets(), "vosk-vn", dir);
-        if (!new File(dir, "am").exists()) throw new IOException("App chưa có mô hình nhận dạng tiếng Việt");
+        copyAssets(c.getAssets(), name, dir);
+        if (!new File(dir, mustHave).exists()) throw new IOException("App thiếu mô hình " + name);
         new FileOutputStream(ok).close();
         return dir;
     }
@@ -88,6 +161,7 @@ final class KwModel {
         final String phrase;
         final List<float[][]> feats = new ArrayList<>();
         final List<Float> confs = new ArrayList<>();
+        final List<float[]> spks = new ArrayList<>(); // vân giọng từng lần dạy (có thể ít hơn số mẫu)
         final List<String> files = new ArrayList<>();
         float dtwThr;
 
@@ -176,6 +250,15 @@ final class KwModel {
                     s.confs.add(cs == null ? 0.3f : (float) cs.optDouble(i, 0.3));
                 }
             }
+            JSONArray sv = o.optJSONArray("spks");
+            if (sv != null) {
+                for (int i = 0; i < sv.length(); i++) {
+                    JSONArray v = sv.getJSONArray(i);
+                    float[] f = new float[v.length()];
+                    for (int j = 0; j < f.length; j++) f[j] = (float) v.getDouble(j);
+                    s.spks.add(f);
+                }
+            }
             s.dtwThr = (float) o.optDouble("thr", 0);
             if (s.dtwThr <= 0) s.recompute();
         } catch (Exception ignored) {
@@ -189,12 +272,19 @@ final class KwModel {
         try {
             JSONObject o = new JSONObject().put("phrase", s.phrase).put("thr", s.dtwThr)
                     .put("files", new JSONArray(s.files)).put("confs", new JSONArray(s.confs));
+            JSONArray sv = new JSONArray();
+            for (float[] f : s.spks) {
+                JSONArray v = new JSONArray();
+                for (float x : f) v.put((double) x);
+                sv.put(v);
+            }
+            o.put("spks", sv);
             sp(c).edit().putString(key, o.toString()).apply();
         } catch (Exception ignored) { }
     }
 
     /** Thêm một mẫu; nếu cụm từ khóa đã đổi thì bỏ mẫu cũ. */
-    static synchronized Set add(Context c, String key, String phrase, float[][] feat, float conf) throws IOException {
+    static synchronized Set add(Context c, String key, String phrase, float[][] feat, float conf, float[] spkVec) throws IOException {
         Set s = get(c, key);
         if (!KeywordService.kw(s.phrase).equals(KeywordService.kw(phrase))) {
             clear(c, key);
@@ -205,6 +295,9 @@ final class KwModel {
         s.feats.add(feat);
         s.files.add(name);
         s.confs.add(conf);
+        if (spkVec != null) s.spks.add(spkVec);
+        while (s.spks.size() > MAX_TAKES) s.spks.remove(0);
+        ownerDirty = true;
         while (s.size() > MAX_TAKES) {
             new File(dir(c), s.files.remove(0)).delete();
             s.feats.remove(0);
@@ -217,6 +310,7 @@ final class KwModel {
     }
 
     static synchronized void clear(Context c, String key) {
+        ownerDirty = true;
         Set s = get(c, key);
         for (String f : s.files) new File(dir(c), f).delete();
         cache.remove(key);

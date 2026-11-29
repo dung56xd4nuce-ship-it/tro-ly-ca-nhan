@@ -47,6 +47,11 @@ jobs:
           unzip -q model.zip
           mv vosk-model-small-vn-0.4 model
           rm -f model/README
+          curl -fsSLo spk.zip https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip
+          unzip -q spk.zip
+          mv vosk-model-spk-0.4 spk
+          rm -f spk/README
+          ls -la spk
           du -sh model; ls model
           python3 - <<'PY'
           import struct
@@ -77,6 +82,7 @@ jobs:
           cp app/index.html $W/assets/index.html
           cp -r deps/model $W/assets/vosk-vn
           cp deps/vosk-vn-words.txt $W/assets/vosk-vn-words.txt
+          cp -r deps/spk $W/assets/vosk-spk
           CP="$AJAR:$(ls deps/jars/*.jar | tr '\n' ':')"
           JARS=$(ls deps/jars/*.jar | tr '\n' ' ')
 

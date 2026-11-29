@@ -362,7 +362,7 @@ public class MainActivity extends Activity {
                 o.put("remindInSilent", Cfg.remindInSilent(this));
                 o.put("hotword", Cfg.hotword(this)); o.put("kwStart", Cfg.kwStart(this));
                 o.put("kwStop", Cfg.kwStop(this)); o.put("kwVibrate", Cfg.kwVibrate(this));
-                o.put("kwWake", Cfg.kwWake(this)); o.put("kwSens", Cfg.kwSensitivity(this));
+                o.put("kwWake", Cfg.kwWake(this)); o.put("kwSens", Cfg.kwSensitivity(this)); o.put("kwOwner", Cfg.kwOwnerOnly(this));
                 return o;
             }
             case "config.set": {
@@ -384,6 +384,7 @@ public class MainActivity extends Activity {
                 if (a.has("kwVibrate")) e.putBoolean("kwVibrate", a.getBoolean("kwVibrate"));
                 if (a.has("kwWake") && a.getString("kwWake").trim().length() > 0) e.putString("kwWake", a.getString("kwWake").trim());
                 if (a.has("kwSens")) e.putString("kwSens", a.getString("kwSens"));
+                if (a.has("kwOwner")) e.putBoolean("kwOwner", a.getBoolean("kwOwner"));
                 e.commit();
                 Daily.schedule(this);
                 Brain.kick(this);

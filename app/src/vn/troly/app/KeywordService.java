@@ -297,6 +297,21 @@ public class KeywordService extends Service {
         return a.toString();
     }
 
+    /** Vân giọng trong kết quả nhận dạng (null nếu đoạn nói quá ngắn). */
+    static float[] spkVec(JSONObject res) {
+        org.json.JSONArray a = res == null ? null : res.optJSONArray("spk");
+        if (a == null || a.length() == 0) return null;
+        float[] v = new float[a.length()];
+        for (int i = 0; i < v.length; i++) v[i] = (float) a.optDouble(i, 0);
+        return v;
+    }
+
+    /** Nới hoặc siết ngưỡng giọng chủ máy theo độ nhạy. */
+    private static float ownerAdj(Context c) {
+        String s = Cfg.kwSensitivity(c);
+        return "cao".equals(s) ? -0.07f : "thap".equals(s) ? 0.05f : 0f;
+    }
+
     /** Độ giống giọng mẫu tối thiểu theo độ nhạy. */
     private static float simNeed(Context c) {
         String s = Cfg.kwSensitivity(c);
@@ -401,6 +416,8 @@ public class KeywordService extends Service {
                     if (rec != null) rec.close();
                     rec = new Recognizer(model, 16000f, grammar(Cfg.kwWake(this), Cfg.kwStart(this), Cfg.kwStop(this)));
                     rec.setWords(true);
+                    org.vosk.SpeakerModel sm = KwModel.spk(this);
+                    if (sm != null) try { rec.setSpeakerModel(sm); } catch (Throwable ignored) { }
                     endpointerShort(rec);
                 }
                 if (!keys.equals(lastKeys)) {
@@ -431,9 +448,32 @@ public class KeywordService extends Service {
                     String[] keyNorms = {kWake, kStart, kStop};
                     float[] out = {-1, -1, -1};
                     String note = null;
+                    String said = kw(text.replace("[unk]", " "));
+                    // Cho phép một chút tiếng động lẫn vào (hơi thở, tiếng ồn ngắn), nhưng không cho lời nói khác.
+                    double unkDur = 0;
+                    if (words != null) for (int w = 0; w < words.length(); w++) {
+                        org.json.JSONObject wo = words.optJSONObject(w);
+                        if (wo != null && "[unk]".equals(wo.optString("word"))) unkDur += wo.optDouble("end", 0) - wo.optDouble("start", 0);
+                    }
+                    boolean extra = unkDur > 0.4;
+                    // Phương án 1: so vân giọng với chủ máy (nếu đã dạy đủ và đang bật).
+                    KwModel.Owner ow = Cfg.kwOwnerOnly(this) ? KwModel.owner(this) : null;
+                    float spkSim = ow == null ? 1f : KwModel.cos(spkVec(res), ow.center);
+                    float spkNeed = ow == null ? 0f : ow.thr + ownerAdj(this);
                     for (int q = 0; q < 3; q++) {
                         float c = matchConf(words, keyNorms[q]);
                         if (c < 0) continue;
+                        // Phương án 2: cả đoạn nói phải đúng là từ khóa, không lẫn lời khác.
+                        if (extra || !said.equals(keyNorms[q])) {
+                            if (note == null) note = "lẫn trong câu nói khác · bỏ qua";
+                            continue;
+                        }
+                        if (ow != null && spkSim < spkNeed) {
+                            note = spkSim < 0
+                                    ? "nói quá ngắn để nhận giọng · bỏ qua"
+                                    : "không phải giọng chủ máy (" + Math.round(spkSim * 100) + "%, cần " + Math.round(spkNeed * 100) + "%) · bỏ qua";
+                            continue;
+                        }
                         KwModel.Set ms = KwModel.get(this, keyIds[q]);
                         boolean ok;
                         String info;
@@ -453,8 +493,9 @@ public class KeywordService extends Service {
                             ok = c >= threshold(this);
                             info = "độ tin " + Math.round(c * 100) + "% (chưa dạy giọng)";
                         }
+                        if (ow != null) info += ", giọng chủ máy " + Math.round(spkSim * 100) + "%";
                         if (ok) out[q] = c;
-                        if (note == null || ok) note = info + (ok ? " ✓" : " · bỏ qua");
+                        if (note == null || ok || note.startsWith("lẫn")) note = info + (ok ? " ✓" : " · bỏ qua");
                     }
                     cWake = out[0]; cStart = out[1]; cStop = out[2];
                     if (!text.isEmpty() && !"[unk]".equals(text)) {
