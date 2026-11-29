@@ -119,7 +119,7 @@ final class Enroll {
                     lastUi = now;
                     int bars = (int) Math.max(0, Math.min(10, Math.round(Math.log10(Math.max(rms, 1)) * 4 - 6)));
                     StringBuilder b = new StringBuilder("🎙 Nói «").append(phrase).append("» ngay bây giờ…\nÂm lượng: ");
-                    for (int k = 0; k < 10; k++) b.append(k < bars ? '▮' : '▯');
+                    for (int q = 0; q < 10; q++) b.append(q < bars ? '▮' : '▯');
                     msg = b.toString();
                 }
             }
