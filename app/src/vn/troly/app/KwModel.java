@@ -103,7 +103,7 @@ final class KwModel {
         /** Ngưỡng điểm mô hình (mức 1): thấp hơn lần nói mẫu yếu nhất một khoảng an toàn. */
         float confThr() {
             float min = 1f;
-            for (float x : confs) min = Math.min(min, x);
+            for (float x : confs) if (x > 0) min = Math.min(min, x);
             return Math.max(0.05f, min * 0.6f);
         }
 

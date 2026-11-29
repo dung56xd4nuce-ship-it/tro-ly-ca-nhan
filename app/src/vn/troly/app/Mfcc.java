@@ -114,7 +114,7 @@ final class Mfcc {
         double[] sorted = rms.clone();
         java.util.Arrays.sort(sorted);
         double floor = sorted[frames / 10];
-        double th = Math.max(250, Math.max(floor * 3, max * 0.08));
+        double th = Math.max(120, Math.max(floor * 2.5, max * 0.08));
         int a = -1, b = -1;
         for (int f = 0; f < frames; f++) if (rms[f] >= th) { if (a < 0) a = f; b = f; }
         if (a < 0) return new int[]{0, 0};

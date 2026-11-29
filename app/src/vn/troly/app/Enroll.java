@@ -87,17 +87,19 @@ final class Enroll {
             done(false, "Không mở được micro, thử lại sau vài giây.");
             return;
         }
-        short[] all = new short[16000 * 6];
+        Agc.on(ar);
+        short[] all = new short[16000 * 5];
         int len = 0;
         short[] buf = new short[800]; // 50 ms
+        java.util.List<Double> levels = new java.util.ArrayList<>();
+        double quietest = Double.MAX_VALUE;
         boolean spoke = false;
-        int quiet = 0, loudFrames = 0;
-        double noise = 0;
-        int noiseN = 0;
+        int quiet = 0, loudRun = 0;
+        long lastUi = 0;
         ar.startRecording();
         set("speak", "🎙 Nói «" + phrase + "» ngay bây giờ…");
         try {
-            while (len < all.length) {
+            while (len < 16000 * 4) { // tối đa 4 giây
                 int n = ar.read(buf, 0, buf.length);
                 if (n <= 0) continue;
                 n = Math.min(n, all.length - len);
@@ -106,18 +108,40 @@ final class Enroll {
                 double sum = 0;
                 for (int i = 0; i < n; i++) sum += (double) buf[i] * buf[i];
                 double rms = Math.sqrt(sum / n);
-                if (len <= 16000 * 3 / 10) { noise += rms; noiseN++; continue; } // 0,3 giây đầu: đo tiếng ồn nền
-                double floor = noiseN == 0 ? 200 : noise / noiseN;
-                boolean loud = rms > Math.max(400, floor * 3);
-                if (loud) { loudFrames++; quiet = 0; if (loudFrames >= 3) spoke = true; }
-                else if (spoke && ++quiet >= 14) break; // im 0,7 giây sau khi nói là xong
-                if (!spoke && len > 16000 * 4) break; // 4 giây không nói gì
+                levels.add(rms);
+                // Tiếng ồn nền = đoạn yên nhất đã nghe (không phụ thuộc anh nói sớm hay muộn).
+                quietest = Math.min(quietest, Math.max(rms, 20));
+                boolean loud = rms > Math.max(120, quietest * 2.5);
+                if (loud) { if (++loudRun >= 4) spoke = true; quiet = 0; }
+                else { loudRun = 0; if (spoke && ++quiet >= 14) break; } // im 0,7 giây sau khi nói là xong
+                long now = System.currentTimeMillis();
+                if (now - lastUi > 120) {
+                    lastUi = now;
+                    int bars = (int) Math.max(0, Math.min(10, Math.round(Math.log10(Math.max(rms, 1)) * 4 - 6)));
+                    StringBuilder b = new StringBuilder("🎙 Nói «").append(phrase).append("» ngay bây giờ…\nÂm lượng: ");
+                    for (int k = 0; k < 10; k++) b.append(k < bars ? '▮' : '▯');
+                    msg = b.toString();
+                }
             }
         } finally {
             try { ar.stop(); } catch (Exception ignored) { }
             ar.release();
         }
-        if (!spoke) { done(false, "Không nghe thấy tiếng nói. Nói to và gần máy hơn rồi thử lại."); return; }
+        // Đánh giá lại trên toàn bộ đoạn ghi: so mỗi khung với mức yên tĩnh (10% khung nhỏ nhất).
+        double[] lv = new double[levels.size()];
+        for (int i = 0; i < lv.length; i++) lv[i] = levels.get(i);
+        double[] sorted = lv.clone();
+        java.util.Arrays.sort(sorted);
+        double floor = sorted.length == 0 ? 0 : sorted[sorted.length / 10];
+        double maxLv = sorted.length == 0 ? 0 : sorted[sorted.length - 1];
+        int speechFrames = 0;
+        for (double x : lv) if (x > Math.max(120, floor * 2.5)) speechFrames++;
+        if (speechFrames < 6) {
+            done(false, maxLv < 150
+                    ? "Micro gần như không thu được tiếng (to nhất chỉ " + Math.round(maxLv) + "). Kiểm tra quyền Micro, và tạm tắt nghe từ khóa rồi thử lại."
+                    : "Không phân biệt được tiếng nói với tiếng ồn. Thử lại ở chỗ yên hơn, nói rõ hơn.");
+            return;
+        }
 
         int[] span = Mfcc.speechSpan(all, len);
         int sLen = span[1] - span[0];
@@ -129,7 +153,7 @@ final class Enroll {
         }
         if (sLen < 16000 * 35 / 100) { done(false, "Quá ngắn. Nói đủ cả cụm «" + phrase + "»."); return; }
         if (sLen > 16000 * 4) { done(false, "Quá dài hoặc có tiếng ồn lẫn vào. Thử lại ở chỗ yên hơn."); return; }
-        if (peak < 1500) { done(false, "Giọng quá nhỏ. Nói to hơn một chút."); return; }
+        if (peak < 500) { done(false, "Giọng quá nhỏ. Nói to hơn một chút."); return; }
         if (clip > 200) { done(false, "Giọng bị vỡ vì quá to hoặc quá gần micro. Lùi máy ra một chút."); return; }
 
         set("check", "Đang kiểm tra…");
@@ -147,10 +171,9 @@ final class Enroll {
         } finally {
             r.close();
         }
-        if (conf < 0) {
-            done(false, "Máy chưa nghe ra «" + phrase + "». Nói rõ, liền một hơi rồi thử lại.");
-            return;
-        }
+        // Máy chưa nghe ra đúng cụm vẫn lưu mẫu giọng (để so ở bước 2), chỉ nhắc nói rõ hơn ở lần sau.
+        String warn = "";
+        if (conf < 0) { conf = 0f; warn = " Lần này mô hình chưa nghe rõ cụm từ, lần sau nói rõ và liền hơn."; }
         // Mức 2: đặc trưng giọng của lần nói này
         float[][] feat = Mfcc.compute(all, span[0], sLen);
         KwModel.Set before = KwModel.get(c, k);
@@ -166,7 +189,7 @@ final class Enroll {
         String tail = s.size() >= KwModel.MIN_TAKES
                 ? (s.size() < 5 ? " Đã dùng được; nói thêm vài lần nữa sẽ chuẩn hơn." : " Đã đủ mẫu.")
                 : " Cần thêm " + (KwModel.MIN_TAKES - s.size()) + " lần.";
-        done(true, "✓ Đã lưu mẫu " + s.size() + " (điểm mô hình " + Math.round(conf * 100) + "%)." + tail);
+        done(true, "✓ Đã lưu mẫu " + s.size() + " (điểm mô hình " + Math.round(conf * 100) + "%)." + tail + warn);
     }
 
     private static final int MIN_CHECK = 3;

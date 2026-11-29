@@ -226,7 +226,7 @@
   <h2 class="sec" style="margin-top:22px">Dạy từ khóa bằng giọng anh</h2>
   <div class="hint" style="margin-top:0">Nói mỗi cụm 3–5 lần để app quen giọng anh. Sau đó app chỉ nhận khi lời nói giống giọng mẫu, nên ít bỏ sót mà cũng ít nhận nhầm. Nếu thường dùng ở công trường, nên ghi vài mẫu ở đó.</div>
   <div id="enrollList"></div>
-  <div class="note" id="enrollMsg" style="display:none;font-size:16px"></div>
+  <div class="note" id="enrollMsg" style="display:none;font-size:16px;white-space:pre-line"></div>
   <label for="kwSens">Độ nhạy</label>
   <select id="kwSens">
     <option value="cao">Cao: dễ nhận, có thể nhận nhầm</option>
@@ -1112,7 +1112,7 @@ function enrollTake(k){
   if (miss[k]){ alert('Máy không biết từ "' + miss[k].join('", "') + '". Hãy đổi từ khóa này trước khi dạy.'); return; }
   B('kw.enroll.take', { key: k });
   renderEnroll();
-  if (!enrollPoll) enrollPoll = setInterval(renderEnroll, 300);
+  if (!enrollPoll) enrollPoll = setInterval(renderEnroll, 150);
 }
 const KW_STATE = { off: 'Đang tắt', loading: 'Đang nạp mô hình tiếng Việt (lần đầu mất vài giây)…', listening: '🟢 Đang nghe từ khóa',
   capturing: '🔴 Đang ghi âm', paused: '⏸ Tạm dừng', error: '⚠ Có lỗi' };

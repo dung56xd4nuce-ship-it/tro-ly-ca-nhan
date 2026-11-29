@@ -391,6 +391,7 @@ public class KeywordService extends Service {
                         Thread.sleep(2000);
                         continue;
                     }
+                    Agc.on(ar);
                     ar.startRecording();
                     if (rec != null) rec.reset();
                     lastKeys = "";
