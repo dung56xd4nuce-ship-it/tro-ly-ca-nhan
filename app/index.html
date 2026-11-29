@@ -51,6 +51,7 @@
   .ask button{flex:none;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:15px}
 
   /* dùng chung */
+  textarea{resize:vertical;line-height:1.45}
   input,select,textarea{width:100%;padding:12px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:inherit}
   label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
   .hint{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.45}
@@ -211,6 +212,17 @@
   <label for="silence">Im lặng bao lâu thì trợ lý trả lời (ms)</label>
   <input id="silence" type="number" min="400" max="4000" step="100">
 
+  <h2 class="sec">Giọng trợ lý</h2>
+  <label for="voice">Giọng nền</label>
+  <select id="voice"></select>
+  <label for="voiceStyle">Định hướng giọng điệu</label>
+  <textarea id="voiceStyle" rows="3"></textarea>
+  <div class="bar" style="margin-top:10px">
+    <button class="btn primary" id="voiceTry">▶ Nghe thử ~10 giây</button>
+    <button class="btn" id="voiceSave" disabled>💾 Lưu đoạn nghe thử</button>
+  </div>
+  <div class="hint" id="voiceMsg">Chọn giọng nền gần với ý anh nhất rồi bấm Nghe thử. Lời định hướng giúp chỉnh vùng miền, tuổi, cảm xúc; mức giống thật tùy mô hình.</div>
+
   <h2 class="sec">Nghe từ khóa (ghi âm rảnh tay)</h2>
   <label class="sw"><input type="checkbox" id="kwOn"> Bật nghe từ khóa</label>
   <div class="note" id="kwBox" style="margin-top:10px">
@@ -340,6 +352,7 @@ const mock = (() => {
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
       case 'wake.done': return { ok: true };
       case 'near': return { near: false };
+      case 'audio.save': return { ok: true, name: 'TroLy-giong-test.wav' };
       case 'pause.get': return { paused: !!st.paused, secure: false, a11y: !st.paused, a11yWasOn: true };
       case 'pause.set': st.paused = !!a.on; return { ok: true, needA11y: !a.on };
       case 'contacts.find': return { ket_qua: [{ ten: 'Trần Thanh Sang', so: ['0912345678'] }, { ten: 'Sang Kế Toán', so: ['0987654321'] }].filter(p => p.ten.toLowerCase().includes(String(a.q).toLowerCase().replace(/^(anh|chị) /, ''))), tong: 2 };
@@ -438,6 +451,18 @@ function setState(s, text, subtext){
   big.textContent = s === 'off' ? 'Nói' : (s === 'connecting' ? 'Đang nối…' : 'Dừng');
 }
 
+
+const VOICES = [
+  ['Leda', 'Nữ · trẻ trung'], ['Laomedeia', 'Nữ · tươi vui'], ['Zephyr', 'Nữ · trong sáng'], ['Aoede', 'Nữ · nhẹ nhàng'],
+  ['Autonoe', 'Nữ · sáng'], ['Callirrhoe', 'Nữ · thoải mái'], ['Despina', 'Nữ · mượt'], ['Achernar', 'Nữ · mềm mại'],
+  ['Sulafat', 'Nữ · ấm áp'], ['Vindemiatrix', 'Nữ · dịu dàng'], ['Kore', 'Nữ · chắc chắn'], ['Erinome', 'Nữ · rõ ràng'],
+  ['Puck', 'Nam · vui tươi (mặc định cũ)'], ['Charon', 'Nam · điềm đạm'], ['Orus', 'Nam · chắc chắn'], ['Iapetus', 'Nam · rõ ràng'],
+  ['Achird', 'Nam · thân thiện'], ['Sadaltager', 'Nam · hiểu biết'], ['Algenib', 'Nam · khàn'], ['Fenrir', 'Nam · hào hứng']
+];
+const DEF_STYLE = 'Giọng nữ miền Bắc (Hà Nội), trẻ trung, dễ thương, ngọt ngào; nói nhẹ nhàng, tươi vui, nhịp vừa phải, phát âm chuẩn Hà Nội.';
+function speechConfig(){ return { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Leda' } } }; }
+function styleText(){ return (cfg.voiceStyle || DEF_STYLE).trim(); }
+
 // ---------- lời dặn cho trợ lý ----------
 function buildInstruction(){
   const d = B('digest');
@@ -446,7 +471,9 @@ function buildInstruction(){
   const today = days[now.getDay()] + ', ' + p2(now.getDate()) + '/' + p2(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + p2(now.getHours()) + ':' + p2(now.getMinutes());
   const list = (arr, f) => (arr && arr.length) ? arr.map(f).join('\n') : '(chưa có)';
   const who = cfg.name || 'anh';
-  return `Bạn là trợ lý riêng về công việc và cuộc sống của ${who}, chạy trong một app giọng nói trên điện thoại. Xưng "em", gọi người dùng là "${who}". Nói tiếng Việt tự nhiên, ngắn gọn, đi thẳng vào câu trả lời.
+  return `GIỌNG NÓI CỦA BẠN (luôn giữ đúng suốt cuộc trò chuyện): ${styleText()}
+
+Bạn là trợ lý riêng về công việc và cuộc sống của ${who}, chạy trong một app giọng nói trên điện thoại. Xưng "em", gọi người dùng là "${who}". Nói tiếng Việt tự nhiên, ngắn gọn, đi thẳng vào câu trả lời.
 
 Bây giờ là ${today} (giờ Việt Nam).
 
@@ -706,7 +733,7 @@ class Session {
     ws.onopen = () => {
       ws.send(JSON.stringify({ setup: {
         model: 'models/' + (cfg.liveModel || 'gemini-3.8-live'),
-        generationConfig: { responseModalities: ['AUDIO'] },
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: speechConfig() },
         systemInstruction: { parts: [{ text: buildInstruction() }] },
         tools: TOOLS,
         inputAudioTranscription: {},
@@ -1066,6 +1093,10 @@ function renderPerms(){
 }
 function renderSettings(){
   cfg = B('config.get');
+  const vs = $('voice');
+  if (!vs.options.length) VOICES.forEach(([n, d]) => { const o = el('option', '', d + ' — ' + n); o.value = n; vs.appendChild(o); });
+  vs.value = cfg.voice || 'Leda';
+  $('voiceStyle').value = cfg.voiceStyle || DEF_STYLE;
   renderPause();
   renderPerms();
   $('key').value = cfg.key || ''; $('name').value = cfg.name || '';
@@ -1180,6 +1211,77 @@ $('pauseTog').onclick = () => {
   if (r.needA11y) $('pauseHint').textContent = 'Máy đã mở trang Trợ năng: chạm "Trợ Lý Cá Nhân: ghi âm cuộc gọi" và gạt bật lại.';
 };
 $('resumeLink').onclick = () => { show('vSet'); };
+// ---------- nghe thử giọng ----------
+let voicePcm = null;
+function voiceSample(){
+  const who = cfg.name || 'anh';
+  return `Dạ, em chào ${who} ạ! Em là trợ lý riêng của ${who} đây. Hôm nay ${who} có ba việc cần làm và một cuộc họp lúc hai giờ chiều. ${who} cần em nhắc gì thì cứ gọi em nhé!`;
+}
+$('voice').onchange = () => B('config.set', { voice: $('voice').value });
+$('voiceStyle').onchange = () => B('config.set', { voiceStyle: $('voiceStyle').value.trim() || DEF_STYLE });
+$('voiceTry').onclick = async () => {
+  B('config.set', { voice: $('voice').value, voiceStyle: $('voiceStyle').value.trim() || DEF_STYLE });
+  cfg = B('config.get');
+  if (!cfg.key){ $('voiceMsg').textContent = 'Cần nhập Gemini API key trước.'; return; }
+  if (session) session.stop();
+  const btn = $('voiceTry'); btn.disabled = true; $('voiceSave').disabled = true;
+  $('voiceMsg').textContent = 'Đang tạo giọng ' + $('voice').value + '…';
+  const chunks = [];
+  let ctx;
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    await ctx.resume();
+  } catch (e) { $('voiceMsg').textContent = 'Máy không phát được âm thanh.'; btn.disabled = false; return; }
+  let t = 0, done = false;
+  const ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.key));
+  const finish = msg => {
+    if (done) return; done = true;
+    try { ws.close(); } catch {}
+    btn.disabled = false;
+    if (chunks.length){
+      let len = 0; chunks.forEach(c => len += c.length);
+      voicePcm = new Uint8Array(len); let o = 0; chunks.forEach(c => { voicePcm.set(c, o); o += c.length; });
+      $('voiceSave').disabled = false;
+    }
+    $('voiceMsg').textContent = msg;
+  };
+  const timer = setTimeout(() => finish(chunks.length ? 'Đã đọc xong.' : 'Không nhận được âm thanh. Kiểm tra mạng hoặc tên mô hình nói chuyện.'), 30000);
+  ws.onopen = () => ws.send(JSON.stringify({ setup: {
+    model: 'models/' + (cfg.liveModel || 'gemini-3.8-live'),
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: speechConfig() },
+    systemInstruction: { parts: [{ text: 'GIỌNG NÓI CỦA BẠN: ' + styleText() + '\nNhiệm vụ: đọc NGUYÊN VĂN đoạn văn người dùng đưa, bằng đúng giọng trên. Không thêm, không bớt, không bình luận.' }] }
+  }}));
+  ws.onmessage = async e => {
+    let txt = e.data; if (txt instanceof Blob) txt = await txt.text();
+    let m; try { m = JSON.parse(txt); } catch { return; }
+    if (m.setupComplete){
+      ws.send(JSON.stringify({ realtimeInput: { text: 'Đọc nguyên văn đoạn sau: "' + voiceSample() + '"' } }));
+      $('voiceMsg').textContent = '🔊 Đang đọc…';
+      return;
+    }
+    const sc = m.serverContent;
+    if (!sc) return;
+    for (const p of (sc.modelTurn && sc.modelTurn.parts) || []){
+      if (!p.inlineData || !p.inlineData.data) continue;
+      const bin = atob(p.inlineData.data); const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      chunks.push(u8);
+      const i16 = new Int16Array(u8.buffer, 0, u8.length >> 1), f32 = new Float32Array(i16.length);
+      for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+      const buf = ctx.createBuffer(1, f32.length, 24000); buf.copyToChannel(f32, 0);
+      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+      t = Math.max(t, ctx.currentTime + 0.05); s.start(t); t += buf.duration;
+    }
+    if (sc.turnComplete){ clearTimeout(timer); finish('Đã đọc xong. Chưa ưng thì đổi giọng nền hoặc sửa lời định hướng rồi thử lại.'); }
+  };
+  ws.onclose = ev => { clearTimeout(timer); if (!done) finish(chunks.length ? 'Đã đọc xong.' : 'Lỗi kết nối: ' + (ev.reason || ev.code)); };
+};
+$('voiceSave').onclick = () => {
+  if (!voicePcm) return;
+  let s = ''; for (let i = 0; i < voicePcm.length; i += 0x8000) s += String.fromCharCode.apply(null, voicePcm.subarray(i, i + 0x8000));
+  const r = B('audio.save', { pcm: btoa(s) }) || {};
+  $('voiceMsg').textContent = r.ok ? 'Đã lưu vào thư mục Tải xuống: ' + r.name : 'Chưa lưu được: ' + (r.error || '');
+};
 $('openMiui').onclick = () => B('open', { what: 'miui' });
 $('testRemind').onclick = () => {
   B('remind.test');
@@ -1202,6 +1304,7 @@ $('saveSet').onclick = () => {
     silence: Math.max(400, Math.min(4000, parseInt($('silence').value, 10) || 900)),
     autoRecord: $('autoRecord').checked, voip: $('voip').checked, daily: $('daily').checked,
     dailyTime: $('dailyTime').value || '21:00',
+    voice: $('voice').value, voiceStyle: $('voiceStyle').value.trim() || DEF_STYLE,
     autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked,
     kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked,
     kwWake: $('kwWake').value.trim(), kwSens: $('kwSens').value

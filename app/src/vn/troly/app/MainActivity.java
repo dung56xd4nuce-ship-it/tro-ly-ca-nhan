@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
+    static final String DEF_STYLE = "Giọng nữ miền Bắc (Hà Nội), trẻ trung, dễ thương, ngọt ngào; nói nhẹ nhàng, tươi vui, nhịp vừa phải, phát âm chuẩn Hà Nội.";
     private static final String ORIGIN = "https://troly.localapp/";
     private static final int REQ_WEB_MIC = 7, REQ_PERMS = 8;
 
@@ -373,6 +374,8 @@ public class MainActivity extends Activity {
                 o.put("hotword", Cfg.hotword(this)); o.put("kwStart", Cfg.kwStart(this));
                 o.put("kwStop", Cfg.kwStop(this)); o.put("kwVibrate", Cfg.kwVibrate(this));
                 o.put("kwWake", Cfg.kwWake(this)); o.put("kwSens", Cfg.kwSensitivity(this)); o.put("kwOwner", Cfg.kwOwnerOnly(this));
+                o.put("voice", Cfg.sp(this).getString("voice", "Leda"));
+                o.put("voiceStyle", Cfg.sp(this).getString("voiceStyle", DEF_STYLE));
                 return o;
             }
             case "config.set": {
@@ -395,6 +398,8 @@ public class MainActivity extends Activity {
                 if (a.has("kwWake") && a.getString("kwWake").trim().length() > 0) e.putString("kwWake", a.getString("kwWake").trim());
                 if (a.has("kwSens")) e.putString("kwSens", a.getString("kwSens"));
                 if (a.has("kwOwner")) e.putBoolean("kwOwner", a.getBoolean("kwOwner"));
+                if (a.has("voice")) e.putString("voice", a.getString("voice"));
+                if (a.has("voiceStyle")) e.putString("voiceStyle", a.getString("voiceStyle").trim());
                 e.commit();
                 Daily.schedule(this);
                 Brain.kick(this);
@@ -542,6 +547,24 @@ public class MainActivity extends Activity {
             }
             case "kw.enroll.clear": KwModel.clear(this, a.optString("key")); return "{\"ok\":true}";
             case "kw.captureStart": return new JSONObject().put("ok", KeywordService.requestCapture(this));
+            case "audio.save": {
+                // Lưu đoạn nghe thử (PCM 16-bit, 24 kHz, mono) thành file WAV trong thư mục Tải xuống.
+                byte[] pcm = android.util.Base64.decode(a.optString("pcm"), android.util.Base64.DEFAULT);
+                java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                h.put("RIFF".getBytes()).putInt(36 + pcm.length).put("WAVE".getBytes()).put("fmt ".getBytes())
+                        .putInt(16).putShort((short) 1).putShort((short) 1).putInt(24000).putInt(48000)
+                        .putShort((short) 2).putShort((short) 16).put("data".getBytes()).putInt(pcm.length);
+                String name = "TroLy-giong-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(new java.util.Date()) + ".wav";
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "audio/wav");
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) return "{\"error\":\"Không tạo được file\"}";
+                java.io.OutputStream os = getContentResolver().openOutputStream(u);
+                try { os.write(h.array()); os.write(pcm); } finally { os.close(); }
+                return new JSONObject().put("ok", true).put("name", name);
+            }
             case "kw.stopCapture":
                 startService(new Intent(this, KeywordService.class).setAction(KeywordService.STOP_CAPTURE));
                 return "{\"ok\":true}";
