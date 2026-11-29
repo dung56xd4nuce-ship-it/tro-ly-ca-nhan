@@ -44,6 +44,17 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private boolean pageReady, wakePending, wokeUp;
+    /** Cảm biến tiệm cận báo máy đang bị che (trong túi, úp xuống). */
+    static volatile boolean near;
+    private android.hardware.SensorManager sm;
+    private final android.hardware.SensorEventListener prox = new android.hardware.SensorEventListener() {
+        @Override
+        public void onSensorChanged(android.hardware.SensorEvent e) {
+            near = e.values.length > 0 && e.values[0] < Math.min(5f, e.sensor.getMaximumRange());
+        }
+        @Override
+        public void onAccuracyChanged(android.hardware.Sensor s, int a) {}
+    };
     private PermissionRequest pending;
 
     /** Báo cho giao diện biết dữ liệu vừa đổi ("records", "rec", "perms"). */
@@ -181,8 +192,20 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        try { if (sm != null) sm.unregisterListener(prox); } catch (Exception ignored) { }
+        near = false;
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        try {
+            sm = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+            android.hardware.Sensor ps = sm.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY);
+            if (ps != null) sm.registerListener(prox, ps, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+        } catch (Exception ignored) { }
         current = this;
         if (Cfg.hotword(this) && ("off".equals(KeywordService.state) || "error".equals(KeywordService.state))) KeywordService.start(this);
         notifyJs("perms");
@@ -518,6 +541,7 @@ public class MainActivity extends Activity {
                 return "{\"ok\":true}";
             case "daily.run": Brain.runDaily(this, true); return "{\"ok\":true}";
             case "live": live = a.optBoolean("on"); return "{\"ok\":true}";
+            case "near": return "{\"near\":" + near + "}";
             case "wake.done": runOnUiThread(this::wakeDone); return "{\"ok\":true}";
             case "wipe": db.wipe(this); return "{\"ok\":true}";
             case "openUrl": {

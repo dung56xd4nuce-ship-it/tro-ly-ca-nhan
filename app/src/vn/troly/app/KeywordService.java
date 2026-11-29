@@ -40,7 +40,7 @@ import java.io.OutputStream;
  */
 public class KeywordService extends Service {
     static final int NOTIF_ID = 50;
-    private static final String CH = "nghe_tu_khoa";
+    private static final String CH = "nghe_tu_khoa", CH_MIN = "nghe_tu_khoa_an";
     static final String STOP_CAPTURE = "vn.troly.app.KW_STOP_CAPTURE";
     static final String TURN_OFF = "vn.troly.app.KW_OFF";
     private static final long MAX_MS = 55 * 60 * 1000L;
@@ -55,6 +55,16 @@ public class KeywordService extends Service {
     private static volatile long holdUntil;
 
     private volatile boolean run;
+    private volatile boolean near;
+    private android.hardware.SensorManager sm;
+    private final android.hardware.SensorEventListener prox = new android.hardware.SensorEventListener() {
+        @Override
+        public void onSensorChanged(android.hardware.SensorEvent e) {
+            near = e.values.length > 0 && e.values[0] < Math.min(5f, e.sensor.getMaximumRange());
+        }
+        @Override
+        public void onAccuracyChanged(android.hardware.Sensor s, int a) {}
+    };
     private volatile boolean stopReq;
     private Thread th;
     private PowerManager.WakeLock wl;
@@ -98,6 +108,12 @@ public class KeywordService extends Service {
             stopSelf();
             return;
         }
+        try {
+            sm = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+            android.hardware.Sensor ps = sm.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY, true);
+            if (ps == null) ps = sm.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY);
+            if (ps != null) sm.registerListener(prox, ps, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+        } catch (Exception ignored) { }
         wl = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "troly:keyword");
         wl.acquire();
     }
@@ -125,6 +141,7 @@ public class KeywordService extends Service {
     @Override
     public void onDestroy() {
         run = false;
+        try { if (sm != null) sm.unregisterListener(prox); } catch (Exception ignored) { }
         if (th != null) {
             try { th.join(3000); } catch (InterruptedException ignored) { }
         }
@@ -143,30 +160,41 @@ public class KeywordService extends Service {
 
     private Notification build(String text, boolean cap) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        NotificationChannel ch = new NotificationChannel(CH, "Nghe từ khóa", NotificationManager.IMPORTANCE_LOW);
+        try { nm.deleteNotificationChannel(CH); } catch (Exception ignored) { } // kênh cũ hiện trên màn hình khóa
+        NotificationChannel ch = new NotificationChannel(CH_MIN, "Nghe từ khóa (ẩn)", NotificationManager.IMPORTANCE_MIN);
         ch.setSound(null, null);
         ch.enableVibration(false);
         ch.setShowBadge(false);
+        ch.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
         nm.createNotificationChannel(ch);
-        Notification.Builder b = new Notification.Builder(this, CH)
+        Notification.Builder b = new Notification.Builder(this, CH_MIN)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(cap ? "● Đang ghi âm" : "Trợ lý đang nghe từ khóa")
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setContentIntent(PendingIntent.getActivity(this, 9, new Intent(this, MainActivity.class),
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        if (cap) b.addAction(new Notification.Action.Builder(null, "Dừng ghi", self(STOP_CAPTURE, 10)).build());
-        b.addAction(new Notification.Action.Builder(null, "Tắt nghe", self(TURN_OFF, 11)).build());
+                .setShowWhen(false)
+                .setVisibility(Notification.VISIBILITY_SECRET); // không gắn hành động mở app: chạm nhầm cũng không sao
+        if (cap) {
+            // Phải mở khóa máy mới bấm được, tránh chạm nhầm trong túi.
+            b.addAction(new Notification.Action.Builder(null, "Dừng ghi", self(STOP_CAPTURE, 10))
+                    .setAuthenticationRequired(true).build());
+        }
         return b.build();
     }
+
+    private String lastNotif = "";
 
     private void setState(String s, String text) {
         state = s;
         detail = text;
-        try {
-            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NOTIF_ID, build(text, "capturing".equals(s)));
-        } catch (Exception ignored) { }
+        String key = s + "|" + text;
+        if (!key.equals(lastNotif)) { // chỉ cập nhật khi nội dung thật sự đổi
+            lastNotif = key;
+            try {
+                ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NOTIF_ID, build(text, "capturing".equals(s)));
+            } catch (Exception ignored) { }
+        }
         MainActivity.notifyJs("kw");
         MainActivity.notifyJs("rec");
     }
@@ -452,6 +480,10 @@ public class KeywordService extends Service {
                     captureStart = System.currentTimeMillis();
                     lastKeys = "";
                     buzz(new long[]{0, 120});
+                } else if (!cap && cWake >= 0 && near) {
+                    rec.reset();
+                    heard = heard + " · máy đang úp/trong túi nên không bật trợ lý";
+                    MainActivity.notifyJs("kw");
                 } else if (!cap && cWake >= 0) {
                     rec.reset();
                     lastKeys = "";

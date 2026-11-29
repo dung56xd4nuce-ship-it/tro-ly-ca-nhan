@@ -312,6 +312,7 @@ const mock = (() => {
       case 'kw.state': return { on: !!st.cfg.hotword, state: st.cfg.hotword ? 'listening' : 'off', detail: st.cfg.hotword ? 'Nói «' + (st.cfg.kwStart || 'trợ lý ghi âm') + '» để bắt đầu ghi âm.' : '', heard: st.cfg.hotword ? 'trợ lý ghi âm' : '' };
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
       case 'wake.done': return { ok: true };
+      case 'near': return { near: false };
       case 'kw.check': return {};
       case 'kw.enroll.info': {
         st.en = st.en || { wake: 0, start: 0, stop: 0 };
@@ -771,7 +772,11 @@ async function startSession(firstText, wake){
       denied ? 'Vào tab Cài đặt → "Cấp các quyền cơ bản".' : String(err && err.message || err));
   }
 }
-big.onclick = () => { if (session) session.stop(); else startSession(); };
+function pocket(){ const r = B('near'); return !!(r && r.near); }
+big.onclick = () => {
+  if (pocket()){ vibrate(15); $('substatus').textContent = 'Máy đang bị che (trong túi) nên bỏ qua lần chạm này.'; return; }
+  if (session) session.stop(); else startSession();
+};
 $('askForm').onsubmit = e => {
   e.preventDefault();
   const t = $('askText').value.trim();
