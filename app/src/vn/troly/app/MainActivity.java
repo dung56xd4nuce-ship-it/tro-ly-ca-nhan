@@ -284,6 +284,7 @@ public class MainActivity extends Activity {
                 o.put("daily", Cfg.daily(this)); o.put("dailyTime", Cfg.dailyTime(this));
                 o.put("silence", Cfg.silence(this));
                 o.put("autoRemind", Cfg.autoRemind(this)); o.put("clockBackup", Cfg.clockBackup(this));
+                o.put("remindInSilent", Cfg.remindInSilent(this));
                 return o;
             }
             case "config.set": {
@@ -299,6 +300,7 @@ public class MainActivity extends Activity {
                 if (a.has("silence")) e.putInt("silence", a.getInt("silence"));
                 if (a.has("autoRemind")) e.putBoolean("autoRemind", a.getBoolean("autoRemind"));
                 if (a.has("clockBackup")) e.putBoolean("clockBackup", a.getBoolean("clockBackup"));
+                if (a.has("remindInSilent")) e.putBoolean("remindInSilent", a.getBoolean("remindInSilent"));
                 e.commit();
                 Daily.schedule(this);
                 Brain.kick(this);
@@ -361,6 +363,7 @@ public class MainActivity extends Activity {
                 }
                 long id = db.addItem(0, a.optString("kind", "info"), a.optString("text"), a.optString("person"), due, now, at);
                 o.put("id", id);
+                if (id > 0 && a.optBoolean("loud")) db.setLoud(id, true);
                 if (id > 0 && at > 0) {
                     Reminders.schedule(this, id, at);
                     o.put("remind_at", at);
@@ -373,6 +376,7 @@ public class MainActivity extends Activity {
                 if (db.item(id).length() == 0) return "{\"error\":\"Không có mục này\"}";
                 long at = Reminders.parse(a.optString("remind"));
                 if (at > 0 && at <= System.currentTimeMillis()) return "{\"error\":\"Giờ nhắc đã qua\"}";
+                if (a.has("loud")) db.setLoud(id, a.optBoolean("loud"));
                 Reminders.set(this, id, at);
                 if (at > 0 && Cfg.clockBackup(this)) Reminders.clockBackup(this, at, db.item(id).optString("text"));
                 return new JSONObject().put("ok", true).put("remind_at", at);

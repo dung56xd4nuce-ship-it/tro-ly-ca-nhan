@@ -155,7 +155,8 @@
     </select>
     <input id="addDue" type="date">
     <input class="full" id="addTime" type="time" aria-label="Giờ nhắc">
-    <div class="hint full" style="margin-top:0">Chọn cả ngày và giờ thì đến giờ máy sẽ đổ chuông và đọc lời nhắc.</div>
+    <label class="sw full" style="margin-top:0"><input type="checkbox" id="addLoud"> Báo thức: kêu cả khi máy im lặng</label>
+    <div class="hint full" style="margin-top:0">Chọn cả ngày và giờ thì đến giờ app sẽ nhắc. Nhắc thường tự im khi máy im lặng, để rung, Không làm phiền hoặc đang gọi điện.</div>
     <button class="btn primary full" id="addBtn">Thêm</button>
   </div>
   <label class="sw"><input type="checkbox" id="showDone"> Hiện cả mục đã xong</label>
@@ -202,6 +203,8 @@
 
   <h2 class="sec">Nhắc việc</h2>
   <label class="sw"><input type="checkbox" id="autoRemind"> Tự nhắc lịch hẹn rút ra từ cuộc gọi (trước 30 phút)</label>
+  <label class="sw"><input type="checkbox" id="remindInSilent"> Nhắc thường vẫn kêu khi máy im lặng</label>
+  <div class="hint">Mặc định tắt: khi máy im lặng, để rung, Không làm phiền hoặc đang gọi điện, nhắc thường chỉ hiện thông báo (máy để rung thì rung nhẹ). Báo thức đánh thức luôn kêu.</div>
   <label class="sw"><input type="checkbox" id="clockBackup"> Đặt thêm báo thức trong ứng dụng Đồng hồ (nhắc trong 24 giờ tới)</label>
   <div class="hint">Chỉ bật mục thứ hai nếu nhắc việc của app không kêu trên máy anh; bật cả hai thì đến giờ sẽ có hai chuông.</div>
 
@@ -266,7 +269,7 @@ const mock = (() => {
         const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(a.remind || '');
         let at = m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0, warn;
         if (at && at <= Date.now()){ at = 0; warn = 'Giờ nhắc đã qua nên chưa đặt nhắc.'; }
-        st.items.unshift({ id: ++st.nid, record_id: 0, kind: a.kind || 'info', text: a.text, person: a.person || '', due: a.due || '', done: 0, ts: Date.now(), remind_at: at });
+        st.items.unshift({ id: ++st.nid, record_id: 0, kind: a.kind || 'info', text: a.text, person: a.person || '', due: a.due || '', done: 0, ts: Date.now(), remind_at: at, loud: a.loud ? 1 : 0 });
         return { id: st.nid, remind_at: at || undefined, warn };
       }
       case 'item.remind': {
@@ -316,7 +319,7 @@ function fmtAt(ms){
 }
 function itemLine(i){
   return i.text + (i.person ? ' · ' + i.person : '') + (i.due ? ' · hạn ' + fmtDue(i.due) : '')
-    + (i.remind_at > 0 && !i.done ? ' · nhắc lúc ' + fmtAt(i.remind_at) : '') + (i.done ? ' (đã xong)' : '');
+    + (i.remind_at > 0 && !i.done ? (i.loud ? ' · báo thức lúc ' : ' · nhắc lúc ') + fmtAt(i.remind_at) : '') + (i.done ? ' (đã xong)' : '');
 }
 function vibrate(ms){ try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
 
@@ -377,7 +380,8 @@ QUY TẮC:
 3. Khi ${who} kể một thông tin, giao một việc, hay nhắc một lịch hẹn cần nhớ, gọi luu_ghi_nho ngay rồi xác nhận lại bằng một câu ngắn. Ngày giờ quy đổi ra dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm.
 4. Khi câu trả lời có danh sách, con số, ngày giờ, tên người hay địa chỉ, gọi hien_thi TRƯỚC để đưa nội dung lên màn hình, rồi mới nói. Lời nói chỉ cần tóm gọn, chi tiết để trên màn hình.
 5. Khi ${who} báo đã làm xong việc nào, gọi danh_dau_xong với id của việc đó.
-5b. NHẮC VIỆC: app CÓ THỂ tự đổ chuông báo thức, bật màn hình và đọc to lời nhắc đúng giờ, kể cả khi điện thoại khóa màn hình hay đang để túi. Khi ${who} nhờ nhắc, đánh thức, hẹn giờ, hoặc nói tới lịch hẹn có giờ cụ thể: gọi luu_ghi_nho kèm nhac_luc (lịch hẹn thì mặc định nhắc trước 30 phút, trừ khi được dặn khác; việc thì nhắc đúng giờ). Đổi hoặc bỏ nhắc của mục có sẵn thì gọi hen_nhac. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
+5b. NHẮC VIỆC: app CÓ THỂ tự đổ chuông báo thức, bật màn hình và đọc to lời nhắc đúng giờ, kể cả khi điện thoại khóa màn hình hay đang để túi. Khi ${who} nhờ nhắc, đánh thức, hẹn giờ, hoặc nói tới lịch hẹn có giờ cụ thể: gọi luu_ghi_nho kèm nhac_luc (lịch hẹn thì mặc định nhắc trước 30 phút, trừ khi được dặn khác; việc thì nhắc đúng giờ). Đổi hoặc bỏ nhắc của mục có sẵn thì gọi hen_nhac.
+   Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
 6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
@@ -409,11 +413,13 @@ const TOOLS = [{ functionDeclarations: [
       noi_dung: S('Nội dung viết đủ ý, đọc riêng vẫn hiểu'),
       nguoi: S('Người liên quan, nếu có'),
       han: S('Hạn hoặc thời điểm, dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, nếu có'),
-      nhac_luc: S('Giờ đổ chuông và đọc lời nhắc, dạng YYYY-MM-DD HH:mm. Bỏ trống nếu không cần nhắc') }, required: ['loai', 'noi_dung'] } },
+      nhac_luc: S('Giờ đổ chuông và đọc lời nhắc, dạng YYYY-MM-DD HH:mm. Bỏ trống nếu không cần nhắc'),
+      bao_thuc: { type: 'BOOLEAN', description: 'true = luôn kêu kể cả khi máy im lặng (đánh thức, việc bắt buộc). Mặc định false' } }, required: ['loai', 'noi_dung'] } },
   { name: 'hen_nhac', description: 'Đặt, đổi hoặc bỏ giờ nhắc (đổ chuông và đọc lời nhắc) cho một mục đã có trong sổ.',
     parameters: { type: 'OBJECT', properties: {
       id: { type: 'INTEGER' },
-      nhac_luc: S('Giờ nhắc mới dạng YYYY-MM-DD HH:mm; chuỗi rỗng để bỏ nhắc') }, required: ['id', 'nhac_luc'] } },
+      nhac_luc: S('Giờ nhắc mới dạng YYYY-MM-DD HH:mm; chuỗi rỗng để bỏ nhắc'),
+      bao_thuc: { type: 'BOOLEAN', description: 'true = luôn kêu kể cả khi máy im lặng' } }, required: ['id', 'nhac_luc'] } },
   { name: 'danh_sach', description: 'Liệt kê các mục đang mở theo loại.',
     parameters: { type: 'OBJECT', properties: { loai: S('Một trong: viec, lich_hen, cam_ket, thong_tin') }, required: ['loai'] } },
   { name: 'danh_dau_xong', description: 'Đánh dấu một mục đã xong theo id.',
@@ -456,16 +462,20 @@ function handleTool(fc){
         const kind = LOAI[a.loai] || 'info';
         const args = { kind, text: String(a.noi_dung || ''), person: String(a.nguoi || ''), due: String(a.han || '') };
         if (a.nhac_luc) args.remind = String(a.nhac_luc);
+        if (a.bao_thuc) args.loud = true;
         const r = B('item.add', args);
         if (!r || !(r.id > 0)) return { loi: 'Chưa lưu được.' };
         const lines = [String(a.noi_dung) + (a.nguoi ? ' · ' + a.nguoi : '') + (a.han ? ' · ' + fmtDue(String(a.han)) : '')];
-        if (r.remind_at) lines.push('⏰ Sẽ đổ chuông và đọc nhắc lúc ' + fmtAt(r.remind_at));
+        if (r.remind_at) lines.push(a.bao_thuc ? '⏰ Báo thức lúc ' + fmtAt(r.remind_at) + ' (kêu cả khi máy im lặng)'
+          : '🔔 Nhắc lúc ' + fmtAt(r.remind_at) + ' (tự im khi máy im lặng)');
         if (r.warn) lines.push('⚠ ' + r.warn);
         addCard('Đã lưu · ' + KIND[kind], lines);
         return { da_luu: true, id: r.id, nhac_luc: r.remind_at ? fmtAt(r.remind_at) : undefined, canh_bao: r.warn || undefined };
       }
       case 'hen_nhac': {
-        const r = B('item.remind', { id: Number(a.id), remind: String(a.nhac_luc || '') });
+        const ra = { id: Number(a.id), remind: String(a.nhac_luc || '') };
+        if (typeof a.bao_thuc === 'boolean') ra.loud = a.bao_thuc;
+        const r = B('item.remind', ra);
         if (!r || r.error) return { loi: (r && r.error) || 'Chưa đặt được.' };
         addCard(r.remind_at ? '⏰ Đã hẹn nhắc' : 'Đã bỏ nhắc', [r.remind_at ? 'Lúc ' + fmtAt(r.remind_at) : 'Mục #' + a.id + ' không còn nhắc.']);
         return { ok: true, nhac_luc: r.remind_at ? fmtAt(r.remind_at) : 'đã bỏ' };
@@ -787,7 +797,7 @@ function itemRow(i, onChange){
   row.appendChild(cb);
   const x = el('div', 'x', i.text);
   const meta = [KIND[i.kind] || i.kind, i.person, i.due ? 'hạn ' + fmtDue(i.due) : '',
-    i.remind_at > 0 && !i.done ? '⏰ ' + fmtAt(i.remind_at) : ''].filter(Boolean).join(' · ');
+    i.remind_at > 0 && !i.done ? (i.loud ? '⏰ báo thức ' : '🔔 ') + fmtAt(i.remind_at) : ''].filter(Boolean).join(' · ');
   x.appendChild(el('div', 'd', meta));
   row.appendChild(x);
   const del = el('button', 'del', '×'); del.setAttribute('aria-label', 'Xóa mục');
@@ -858,9 +868,10 @@ $('addBtn').onclick = () => {
   const d = $('addDue').value, t = $('addTime').value;
   const args = { kind: $('addKind').value, text, due: d ? (t ? d + ' ' + t : d) : '' };
   if (d && t) args.remind = d + ' ' + t;
+  if ($('addLoud').checked) args.loud = true;
   const r = B('item.add', args);
   if (r && r.warn) alert(r.warn);
-  $('addText').value = ''; $('addDue').value = ''; $('addTime').value = '';
+  $('addText').value = ''; $('addDue').value = ''; $('addTime').value = ''; $('addLoud').checked = false;
   renderTasks();
 };
 
@@ -900,6 +911,7 @@ function renderSettings(){
   $('autoRecord').checked = !!cfg.autoRecord; $('voip').checked = !!cfg.voip; $('daily').checked = !!cfg.daily;
   $('dailyTime').value = cfg.dailyTime || '21:00';
   $('autoRemind').checked = cfg.autoRemind !== false; $('clockBackup').checked = !!cfg.clockBackup;
+  $('remindInSilent').checked = !!cfg.remindInSilent;
 }
 $('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800); };
 $('openAuto').onclick = () => B('open', { what: 'autostart' });
@@ -919,7 +931,7 @@ $('saveSet').onclick = () => {
     silence: Math.max(400, Math.min(4000, parseInt($('silence').value, 10) || 900)),
     autoRecord: $('autoRecord').checked, voip: $('voip').checked, daily: $('daily').checked,
     dailyTime: $('dailyTime').value || '21:00',
-    autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked
+    autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked
   });
   cfg = B('config.get');
   const b = $('saveSet'); b.textContent = 'Đã lưu ✓';

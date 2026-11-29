@@ -25,6 +25,7 @@ final class Cfg {
     static int silence(Context c) { return sp(c).getInt("silence", 900); }
     static boolean autoRemind(Context c) { return sp(c).getBoolean("autoRemind", true); }
     static boolean clockBackup(Context c) { return sp(c).getBoolean("clockBackup", false); }
+    static boolean remindInSilent(Context c) { return sp(c).getBoolean("remindInSilent", false); }
 
     static String owner(Context c) {
         String n = name(c);

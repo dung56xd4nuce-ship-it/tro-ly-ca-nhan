@@ -35,7 +35,7 @@ final class Db extends SQLiteOpenHelper {
         return inst;
     }
 
-    private Db(Context c) { super(c, "troly.db", null, 2); }
+    private Db(Context c) { super(c, "troly.db", null, 3); }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
@@ -43,7 +43,7 @@ final class Db extends SQLiteOpenHelper {
                 + " contact TEXT, number TEXT, title TEXT, summary TEXT, transcript TEXT, audio TEXT,"
                 + " status TEXT, err TEXT, tries INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, record_id INTEGER, kind TEXT, text TEXT,"
-                + " person TEXT, due TEXT, done INTEGER DEFAULT 0, ts INTEGER, remind_at INTEGER DEFAULT 0, reminded INTEGER DEFAULT 0)");
+                + " person TEXT, due TEXT, done INTEGER DEFAULT 0, ts INTEGER, remind_at INTEGER DEFAULT 0, reminded INTEGER DEFAULT 0, loud INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, app TEXT, sender TEXT, text TEXT)");
         db.execSQL("CREATE INDEX i_rec_ts ON records(ts)");
         db.execSQL("CREATE INDEX i_item_ts ON items(ts)");
@@ -56,6 +56,7 @@ final class Db extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE items ADD COLUMN remind_at INTEGER DEFAULT 0");
             db.execSQL("ALTER TABLE items ADD COLUMN reminded INTEGER DEFAULT 0");
         }
+        if (o < 3) db.execSQL("ALTER TABLE items ADD COLUMN loud INTEGER DEFAULT 0");
     }
 
     // ---------- tiện ích ----------
@@ -132,7 +133,7 @@ final class Db extends SQLiteOpenHelper {
         try {
             o.put("hasAudio", !o.optString("audio").isEmpty() && new File(o.optString("audio")).exists());
             o.remove("audio");
-            o.put("items", q("SELECT id,kind,text,person,due,done,ts,remind_at FROM items WHERE record_id=? ORDER BY id", String.valueOf(id)));
+            o.put("items", q("SELECT id,kind,text,person,due,done,ts,remind_at,loud FROM items WHERE record_id=? ORDER BY id", String.valueOf(id)));
         } catch (JSONException e) {
             // không xảy ra
         }
@@ -208,6 +209,12 @@ final class Db extends SQLiteOpenHelper {
         getWritableDatabase().update("items", v, "id=?", new String[]{String.valueOf(id)});
     }
 
+    synchronized void setLoud(long id, boolean loud) {
+        ContentValues v = new ContentValues();
+        v.put("loud", loud ? 1 : 0);
+        getWritableDatabase().update("items", v, "id=?", new String[]{String.valueOf(id)});
+    }
+
     synchronized void markReminded(long id) {
         ContentValues v = new ContentValues();
         v.put("reminded", 1);
@@ -215,7 +222,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     JSONObject item(long id) {
-        JSONObject o = q("SELECT id,record_id,kind,text,person,due,done,ts,remind_at,reminded FROM items WHERE id=?",
+        JSONObject o = q("SELECT id,record_id,kind,text,person,due,done,ts,remind_at,reminded,loud FROM items WHERE id=?",
                 String.valueOf(id)).optJSONObject(0);
         return o == null ? new JSONObject() : o;
     }
@@ -230,7 +237,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     JSONArray items(String kind, boolean openOnly, int limit) {
-        StringBuilder sql = new StringBuilder("SELECT id,record_id,kind,text,person,due,done,ts,remind_at FROM items WHERE 1=1");
+        StringBuilder sql = new StringBuilder("SELECT id,record_id,kind,text,person,due,done,ts,remind_at,loud FROM items WHERE 1=1");
         List<String> args = new ArrayList<>();
         if (kind != null && !kind.isEmpty()) { sql.append(" AND kind=?"); args.add(kind); }
         if (openOnly) sql.append(" AND done=0");
@@ -322,7 +329,7 @@ final class Db extends SQLiteOpenHelper {
         int need = Math.max(1, (toks.size() + 1) / 2);
         try {
             List<Hit> hi = new ArrayList<>();
-            JSONArray it = q("SELECT id,record_id,kind,text,person,due,done,ts,remind_at FROM items WHERE ts>=? ORDER BY ts DESC LIMIT 3000", since);
+            JSONArray it = q("SELECT id,record_id,kind,text,person,due,done,ts,remind_at,loud FROM items WHERE ts>=? ORDER BY ts DESC LIMIT 3000", since);
             for (int i = 0; i < it.length(); i++) {
                 JSONObject o = it.optJSONObject(i);
                 int s = toks.isEmpty() ? 1 : score(norm(o.optString("text") + " " + o.optString("person")), toks, phrase);
