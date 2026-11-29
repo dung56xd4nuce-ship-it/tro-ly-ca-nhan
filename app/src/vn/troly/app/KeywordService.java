@@ -17,6 +17,7 @@ import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.IBinder;
+import android.provider.Settings;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -48,6 +49,10 @@ public class KeywordService extends Service {
     static volatile String detail = "";
     static volatile String heard = "";
     static volatile long captureStart;
+
+    static final String ACTION_WAKE = "vn.troly.app.WAKE";
+    static final int WAKE_NOTIF = 51;
+    private static volatile long holdUntil;
 
     private volatile boolean run;
     private volatile boolean stopReq;
@@ -243,7 +248,7 @@ public class KeywordService extends Service {
     // ---------- vòng nghe ----------
 
     private boolean shouldPause() {
-        if (MainActivity.live || Rec.active()) return true;
+        if (MainActivity.live || Rec.active() || System.currentTimeMillis() < holdUntil) return true;
         int mode = ((AudioManager) getSystemService(AUDIO_SERVICE)).getMode();
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION;
     }
@@ -263,8 +268,8 @@ public class KeywordService extends Service {
             rec = new Recognizer(model, 16000f);
             String lastKeys = "";
             while (run) {
-                String kStart = kw(Cfg.kwStart(this)), kStop = kw(Cfg.kwStop(this));
-                String keys = kStart + "|" + kStop;
+                String kStart = kw(Cfg.kwStart(this)), kStop = kw(Cfg.kwStop(this)), kWake = kw(Cfg.kwWake(this));
+                String keys = kStart + "|" + kStop + "|" + kWake;
                 boolean cap = aac != null;
 
                 if (shouldPause()) {
@@ -274,6 +279,7 @@ public class KeywordService extends Service {
                     }
                     if (ar != null) { try { ar.stop(); } catch (Exception ignored) { } ar.release(); ar = null; }
                     if (!"paused".equals(state)) setState("paused", "Tạm dừng nghe vì micro đang được dùng (gọi điện, nói chuyện với trợ lý).");
+                    lastKeys = "";
                     Thread.sleep(1000);
                     continue;
                 }
@@ -295,7 +301,7 @@ public class KeywordService extends Service {
                     lastKeys = keys;
                     setState(cap ? "capturing" : "listening", cap
                             ? "Nói «" + Cfg.kwStop(this) + "» để dừng ghi."
-                            : "Nói «" + Cfg.kwStart(this) + "» để bắt đầu ghi âm.");
+                            : "Nói «" + Cfg.kwWake(this) + "» để gọi trợ lý, «" + Cfg.kwStart(this) + "» để ghi âm.");
                 }
 
                 int n = ar.read(buf, 0, buf.length);
@@ -330,6 +336,14 @@ public class KeywordService extends Service {
                     captureStart = System.currentTimeMillis();
                     lastKeys = "";
                     buzz(new long[]{0, 120});
+                } else if (!cap && matches(h, kWake)) {
+                    rec.reset();
+                    lastKeys = "";
+                    // Nhả micro ngay để màn hình trò chuyện dùng; nếu trợ lý không mở được thì 10 giây sau nghe lại.
+                    holdUntil = System.currentTimeMillis() + 10000;
+                    try { ar.stop(); } catch (Exception ignored) { }
+                    ar.release(); ar = null;
+                    wake();
                 } else if (cap && (matches(h, kStop) && System.currentTimeMillis() - captureStart > 1500
                         || System.currentTimeMillis() - captureStart > MAX_MS)) {
                     rec.reset();
@@ -352,6 +366,36 @@ public class KeywordService extends Service {
             MainActivity.notifyJs("rec");
             if (!run) stopSelf();
         }
+    }
+
+    /** Mở màn hình trò chuyện với trợ lý (kể cả khi khóa màn hình). */
+    private void wake() {
+        Intent i = new Intent(this, MainActivity.class).setAction(ACTION_WAKE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        PendingIntent pi = PendingIntent.getActivity(this, 12, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // Dự phòng khi máy chặn mở app từ nền: thông báo toàn màn hình, chạm vào là nói chuyện.
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            NotificationChannel ch = new NotificationChannel("goi_tro_ly", "Gọi trợ lý bằng từ khóa", NotificationManager.IMPORTANCE_HIGH);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            nm.createNotificationChannel(ch);
+            nm.notify(WAKE_NOTIF, new Notification.Builder(this, "goi_tro_ly")
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("Trợ lý đang chờ")
+                    .setContentText("Chạm để nói chuyện")
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .setAutoCancel(true)
+                    .setTimeoutAfter(15000)
+                    .setContentIntent(pi)
+                    .setFullScreenIntent(pi, true)
+                    .build());
+        } catch (Exception ignored) { }
+        try {
+            if (Settings.canDrawOverlays(this) || android.os.Build.VERSION.SDK_INT < 29) startActivity(i);
+            else pi.send(); // Xiaomi cho phép nếu đã bật "Mở cửa sổ mới khi chạy nền"
+        } catch (Exception ignored) { }
+        buzz(new long[]{0, 40});
     }
 
     private void finish(AacWriter aac, File file, int peak) {

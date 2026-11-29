@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private static volatile MainActivity current;
 
     private WebView web;
+    private boolean pageReady, wakePending, wokeUp;
     private PermissionRequest pending;
 
     /** Báo cho giao diện biết dữ liệu vừa đổi ("records", "rec", "perms"). */
@@ -86,6 +87,12 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                if (wakePending) { wakePending = false; fireWake(); }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
@@ -135,10 +142,42 @@ public class MainActivity extends Activity {
         });
 
         current = this;
+        handleWake(getIntent());
         Daily.schedule(this);
         Reminders.rescheduleAll(this);
         Brain.kick(this);
         web.loadUrl(ORIGIN + "index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleWake(intent);
+    }
+
+    /** Được gọi bằng từ khóa: bật màn hình (kể cả khi khóa) và vào chế độ nói chuyện. */
+    private void handleWake(Intent i) {
+        if (i == null || !KeywordService.ACTION_WAKE.equals(i.getAction())) return;
+        i.setAction(null);
+        Notif.cancel(this, KeywordService.WAKE_NOTIF);
+        wokeUp = true;
+        setShowWhenLocked(true);
+        setTurnScreenOn(true);
+        if (pageReady) fireWake(); else wakePending = true;
+    }
+
+    private void fireWake() {
+        if (web != null) web.evaluateJavascript("window.onWake && window.onWake()", null);
+    }
+
+    /** Kết thúc buổi nói chuyện do từ khóa gọi: thôi hiện trên màn hình khóa và trả lại màn hình trước đó. */
+    private void wakeDone() {
+        if (!wokeUp) return;
+        wokeUp = false;
+        setShowWhenLocked(false);
+        setTurnScreenOn(false);
+        moveTaskToBack(true);
     }
 
     @Override
@@ -226,6 +265,8 @@ public class MainActivity extends Activity {
             tries = new Intent[]{new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)};
         } else if ("battery".equals(what)) {
             tries = new Intent[]{new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details};
+        } else if ("overlay".equals(what)) {
+            tries = new Intent[]{new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg), details};
         } else if ("exact".equals(what)) {
             tries = new Intent[]{new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg), details};
         } else if ("fullscreen".equals(what)) {
@@ -288,6 +329,7 @@ public class MainActivity extends Activity {
                 o.put("remindInSilent", Cfg.remindInSilent(this));
                 o.put("hotword", Cfg.hotword(this)); o.put("kwStart", Cfg.kwStart(this));
                 o.put("kwStop", Cfg.kwStop(this)); o.put("kwVibrate", Cfg.kwVibrate(this));
+                o.put("kwWake", Cfg.kwWake(this));
                 return o;
             }
             case "config.set": {
@@ -307,6 +349,7 @@ public class MainActivity extends Activity {
                 if (a.has("kwStart") && a.getString("kwStart").trim().length() > 0) e.putString("kwStart", a.getString("kwStart").trim());
                 if (a.has("kwStop") && a.getString("kwStop").trim().length() > 0) e.putString("kwStop", a.getString("kwStop").trim());
                 if (a.has("kwVibrate")) e.putBoolean("kwVibrate", a.getBoolean("kwVibrate"));
+                if (a.has("kwWake") && a.getString("kwWake").trim().length() > 0) e.putString("kwWake", a.getString("kwWake").trim());
                 e.commit();
                 Daily.schedule(this);
                 Brain.kick(this);
@@ -321,6 +364,7 @@ public class MainActivity extends Activity {
                 o.put("a11y", a11yOn());
                 o.put("notif", notifOn());
                 o.put("exact", Reminders.canExact(this));
+                o.put("overlay", Settings.canDrawOverlays(this));
                 o.put("fullscreen", Build.VERSION.SDK_INT < 34
                         || ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).canUseFullScreenIntent());
                 return o;
@@ -456,6 +500,7 @@ public class MainActivity extends Activity {
                 return "{\"ok\":true}";
             case "daily.run": Brain.runDaily(this, true); return "{\"ok\":true}";
             case "live": live = a.optBoolean("on"); return "{\"ok\":true}";
+            case "wake.done": runOnUiThread(this::wakeDone); return "{\"ok\":true}";
             case "wipe": db.wipe(this); return "{\"ok\":true}";
             case "openUrl": {
                 final String url = a.optString("url");

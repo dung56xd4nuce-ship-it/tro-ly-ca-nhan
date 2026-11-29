@@ -200,11 +200,14 @@
     <div id="kwStatus">Đang tắt</div>
     <div class="hint" id="kwHeard"></div>
   </div>
+  <label for="kwWake">Từ khóa gọi trợ lý (mở app và nói chuyện)</label>
+  <input id="kwWake" placeholder="trợ lý ơi">
   <label for="kwStart">Từ khóa bắt đầu ghi âm</label>
   <input id="kwStart" placeholder="trợ lý ghi âm">
   <label for="kwStop">Từ khóa dừng ghi âm</label>
   <input id="kwStop" placeholder="trợ lý dừng ghi">
-  <label class="sw"><input type="checkbox" id="kwVibrate"> Rung nhẹ khi bắt đầu (1 lần) và khi dừng (2 lần)</label>
+  <label class="sw"><input type="checkbox" id="kwVibrate"> Rung nhẹ khi nhận từ khóa</label>
+  <div class="hint">Để app tự bật lên khi gọi, cần bật quyền "Hiện trên ứng dụng khác" ở mục Quyền phía trên và "Mở cửa sổ mới khi chạy nền" trong Quyền khác (Xiaomi). Trợ lý tự tắt sau khoảng 40 giây không ai nói và trả lại màn hình trước đó.</div>
   <div class="hint">App nhận từ khóa ngay trên máy, không gửi âm thanh xung quanh đi đâu và không phát ra tiếng. Chỉ đoạn ghi giữa hai từ khóa mới được gửi Gemini để chép lời, rồi lưu vào Sổ ghi. Nên chọn cụm 3–4 tiếng ít gặp trong câu nói thường ngày. Dòng "Vừa nghe được" ở trên giúp anh kiểm tra máy nhận đúng chưa. Chế độ này tốn pin hơn; tự tạm dừng khi đang gọi điện hoặc nói chuyện với trợ lý.</div>
 
   <h2 class="sec">Ghi nhận tự động</h2>
@@ -297,6 +300,7 @@ const mock = (() => {
       case 'rec.state': return st.rec;
       case 'kw.state': return { on: !!st.cfg.hotword, state: st.cfg.hotword ? 'listening' : 'off', detail: st.cfg.hotword ? 'Nói «' + (st.cfg.kwStart || 'trợ lý ghi âm') + '» để bắt đầu ghi âm.' : '', heard: st.cfg.hotword ? 'trợ lý ghi âm' : '' };
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
+      case 'wake.done': return { ok: true };
       case 'note.start': st.rec = { active: true, kind: 'note', since: Date.now() }; return { ok: true };
       case 'note.stop': st.rec = { active: false, kind: '', since: 0 }; return { ok: true };
       default: return { ok: true };
@@ -554,7 +558,8 @@ registerProcessor('mic', Mic);`;
 let session = null;
 
 class Session {
-  constructor(firstText){
+  constructor(firstText, wake){
+    this.wake = !!wake; this.lastAct = Date.now();
     this.sources = new Set(); this.nextTime = 0; this.closed = false; this.firstText = firstText || '';
     this.handle = null; this.everReady = false; this.retries = 0; this.ending = false;
     this.heardText = ''; this.sayText = ''; this.userOpen = false; this.aiOpen = false;
@@ -578,7 +583,10 @@ class Session {
     this.node = new AudioWorkletNode(this.inCtx, 'mic', { processorOptions: { ratio: this.inCtx.sampleRate / 16000 } });
     this.node.port.onmessage = e => this.onMic(e.data);
     src.connect(this.node);
-    try { this.wake = await navigator.wakeLock.request('screen'); } catch {}
+    try { this.screenLock = await navigator.wakeLock.request('screen'); } catch {}
+    this.idleTimer = setInterval(() => {
+      if (this.wake && !this.closed && this.sources.size === 0 && Date.now() - this.lastAct > 40000) this.stop();
+    }, 3000);
     this.connect();
   }
   connect(){
@@ -646,6 +654,7 @@ class Session {
     const sc = msg.serverContent;
     if (!sc) return;
     if (sc.interrupted){ this.stopPlayback(); this.aiOpen = false; }
+    if (sc.inputTranscription || sc.outputTranscription || sc.modelTurn) this.lastAct = Date.now();
     if (sc.inputTranscription && sc.inputTranscription.text){
       if (!this.userOpen){ this.userOpen = true; this.heardText = ''; }
       this.heardText += sc.inputTranscription.text;
@@ -709,14 +718,16 @@ class Session {
     this.sources.forEach(s => { try { s.onended = null; s.stop(); } catch {} });
     this.sources.clear();
     try { this.inCtx && this.inCtx.close(); this.outCtx && this.outCtx.close(); } catch {}
-    try { this.wake && this.wake.release(); } catch {}
+    try { this.screenLock && this.screenLock.release(); } catch {}
+    clearInterval(this.idleTimer);
     B('live', { on: false });
+    if (this.wake && !reason) B('wake.done');
     setState('off', reason ? 'Đã dừng' : 'Chạm để nói chuyện', reason || '');
     session = null;
   }
 }
 
-async function startSession(firstText){
+async function startSession(firstText, wake){
   if (session) return;
   cfg = B('config.get');
   if (!cfg.key){ show('vSet'); $('key').focus(); return; }
@@ -724,7 +735,7 @@ async function startSession(firstText){
   if (!navigator.mediaDevices || !window.AudioWorkletNode){
     setState('off', 'Máy chưa hỗ trợ', 'Cập nhật "Android System WebView" trong CH Play rồi mở lại app.'); return;
   }
-  session = new Session(firstText);
+  session = new Session(firstText, wake);
   try { await session.start(); }
   catch (err){
     const s = session; session = null;
@@ -901,7 +912,8 @@ const PERMS = [
   ['calendar', 'Lịch', 'Để đưa lịch hôm nay vào bản tổng hợp.', null],
   ['post', 'Hiện thông báo', 'Báo khi đang ghi âm và khi đã lưu xong.', null],
   ['exact', 'Báo thức đúng giờ', 'Để nhắc việc kêu đúng phút, kể cả khi máy đang ngủ.', 'exact'],
-  ['fullscreen', 'Hiện toàn màn hình', 'Để màn hình nhắc việc tự bật lên khi máy khóa.', 'fullscreen']
+  ['fullscreen', 'Hiện toàn màn hình', 'Để màn hình nhắc việc tự bật lên khi máy khóa.', 'fullscreen'],
+  ['overlay', 'Hiện trên ứng dụng khác', 'Để gọi "trợ lý ơi" là app tự bật lên.', 'overlay']
 ];
 function renderPerms(){
   const p = B('perms.get');
@@ -929,7 +941,7 @@ function renderSettings(){
   $('dailyTime').value = cfg.dailyTime || '21:00';
   $('autoRemind').checked = cfg.autoRemind !== false; $('clockBackup').checked = !!cfg.clockBackup;
   $('remindInSilent').checked = !!cfg.remindInSilent;
-  $('kwOn').checked = !!cfg.hotword; $('kwStart').value = cfg.kwStart || ''; $('kwStop').value = cfg.kwStop || '';
+  $('kwWake').value = cfg.kwWake || ''; $('kwOn').checked = !!cfg.hotword; $('kwStart').value = cfg.kwStart || ''; $('kwStop').value = cfg.kwStop || '';
   $('kwVibrate').checked = cfg.kwVibrate !== false;
   renderKw();
 }
@@ -949,7 +961,7 @@ setInterval(() => { if ($('vSet').classList.contains('on')) renderKw(); }, 1000)
 $('kwOn').onchange = () => {
   const on = $('kwOn').checked;
   if (on){
-    B('config.set', { kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked });
+    B('config.set', { kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked, kwWake: $('kwWake').value.trim() });
   }
   const r = B('kw.set', { on });
   if (on && r && r.ok === false){ $('kwOn').checked = false; B('kw.set', { on: false }); }
@@ -962,6 +974,14 @@ $('testRemind').onclick = () => {
   setTimeout(() => { b.textContent = 'Thử nhắc sau 10 giây'; }, 12000);
 };
 $('getKey').onclick = () => { if (native) B('openUrl', { url: 'https://aistudio.google.com/apikey' }); else window.open('https://aistudio.google.com/apikey', '_blank'); };
+const kwN = t => ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+  .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(w => /[^aeiouy]y$/.test(w) ? w.slice(0, -1) + 'i' : w).join(' ') + ' ';
+function kwClash(){
+  const w = kwN($('kwWake').value || 'trợ lý ơi'), a = kwN($('kwStart').value || 'trợ lý ghi âm'), b = kwN($('kwStop').value || 'trợ lý dừng ghi');
+  if (w === a || w === b || a === b) return 'Ba từ khóa phải khác nhau.';
+  if (a.startsWith(w) || b.startsWith(w)) return 'Từ khóa gọi trợ lý đang là phần đầu của từ khóa ghi âm, nên app sẽ mở trợ lý trước khi anh nói hết câu. Hãy đổi một trong hai.';
+  return '';
+}
 $('saveSet').onclick = () => {
   B('config.set', {
     key: $('key').value.replace(/\s+/g, ''), name: $('name').value.trim(),
@@ -970,8 +990,11 @@ $('saveSet').onclick = () => {
     autoRecord: $('autoRecord').checked, voip: $('voip').checked, daily: $('daily').checked,
     dailyTime: $('dailyTime').value || '21:00',
     autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked,
-    kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked
+    kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked,
+    kwWake: $('kwWake').value.trim()
   });
+  const clash = kwClash();
+  if (clash) alert(clash);
   cfg = B('config.get');
   const b = $('saveSet'); b.textContent = 'Đã lưu ✓';
   setTimeout(() => { b.textContent = 'Lưu cài đặt'; }, 1500);
@@ -992,6 +1015,10 @@ window.onNative = what => {
     if (detailId) openDetail(detailId);
   }
   if (what === 'perms' && $('vSet').classList.contains('on')) renderPerms();
+};
+window.onWake = () => {
+  closeDetail(); show('vTalk');
+  if (!session) startSession('Anh vừa gọi em bằng từ khóa. Chỉ đáp ngắn đúng một chữ "Dạ" rồi im lặng chờ anh nói, không chào hỏi thêm.', true);
 };
 window.onAndroidBack = () => {
   if ($('detail').classList.contains('on')){ closeDetail(); return true; }
