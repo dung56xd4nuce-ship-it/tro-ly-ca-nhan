@@ -48,6 +48,7 @@ final class Rec {
     static synchronized boolean start(final Context ctx, String k, String app) {
         if (mr != null) return false;
         final Context c = ctx.getApplicationContext();
+        if (Pause.paused(c)) return false;
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
         File dir = new File(c.getFilesDir(), "audio");
         dir.mkdirs();

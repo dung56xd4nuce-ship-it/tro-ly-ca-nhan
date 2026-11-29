@@ -104,6 +104,17 @@
   .perm button{flex:none}
   .sw{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}
   .sw input{width:22px;height:22px;flex:none;accent-color:var(--wait)}
+  #pauseCard{display:flex;align-items:center;gap:12px;background:var(--panel);border:2px solid var(--listen);border-radius:16px;padding:14px 16px;margin:4px 0 6px}
+  #pauseCard.off{border-color:var(--err)}
+  #pauseCard .x{flex:1;min-width:0}
+  #pauseCard b{display:block;font-size:17px}
+  #pauseCard span{display:block;font-size:13px;color:var(--mute);margin-top:3px;line-height:1.4}
+  .tog{flex:none;width:64px;height:36px;border-radius:18px;border:none;background:var(--listen);position:relative}
+  .tog::after{content:'';position:absolute;top:4px;left:32px;width:28px;height:28px;border-radius:50%;background:#fff;transition:left .15s}
+  .tog.off{background:#3a3f4a}
+  .tog.off::after{left:4px}
+  #pausedBar{display:none;background:#3a2a1a;border:1px solid #7a5a2a;color:#ffd9a8;border-radius:12px;padding:10px 12px;font-size:15px;margin-bottom:8px;text-align:center}
+  #pausedBar.on{display:block}
   .note{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;margin-top:16px}
 </style>
 </head>
@@ -114,6 +125,7 @@
 </header>
 
 <section class="view on" id="vTalk">
+  <div id="pausedBar">⏸ Trợ lý đang tạm dừng · <u id="resumeLink">Chạy lại</u></div>
   <div id="status">Chạm để nói chuyện</div>
   <div id="substatus"></div>
   <div id="stage" aria-live="polite">
@@ -164,6 +176,11 @@
 </section>
 
 <section class="view" id="vSet">
+  <div id="pauseCard">
+    <div class="x"><b id="pauseTitle">Trợ lý đang hoạt động</b><span id="pauseSub"></span></div>
+    <button class="tog" id="pauseTog" aria-label="Bật hoặc tạm dừng trợ lý"></button>
+  </div>
+  <div class="hint" id="pauseHint"></div>
   <h2 class="sec">Quyền cần bật</h2>
   <div id="perms"></div>
   <div class="bar" style="margin-top:12px">
@@ -240,6 +257,12 @@
     <button class="btn danger" id="wipe">Xóa toàn bộ dữ liệu</button>
   </div>
   <div class="note">
+    <b>Cho công tắc tự bật lại Trợ năng (làm một lần, cần máy tính)</b><br>
+    Bật "Gỡ lỗi USB" và "Gỡ lỗi USB (Cài đặt bảo mật)" trong Tùy chọn nhà phát triển, cắm cáp vào máy tính có công cụ ADB rồi chạy:<br>
+    <code style="font-size:13px;word-break:break-all">adb shell pm grant vn.troly.app android.permission.WRITE_SECURE_SETTINGS</code><br>
+    Sau đó công tắc và ô "Trợ lý" tự tắt và bật lại Trợ năng, không phải vào cài đặt máy nữa.
+  </div>
+  <div class="note">
     <b>Dữ liệu đi đâu?</b><br>
     Ghi âm, tin nhắn và ghi chú lưu trên điện thoại này. Khi chép lời, tổng hợp hoặc nói chuyện, nội dung liên quan được gửi tới máy chủ Gemini của Google bằng key của anh. File ghi âm tự xóa sau 30 ngày, phần chữ vẫn giữ.<br><br>
     <b>Thu cuộc gọi:</b> app thu bằng micro nên chỉ nghe rõ đầu bên kia khi anh bật loa ngoài.
@@ -313,6 +336,12 @@ const mock = (() => {
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
       case 'wake.done': return { ok: true };
       case 'near': return { near: false };
+      case 'pause.get': return { paused: !!st.paused, secure: false, a11y: !st.paused, a11yWasOn: true };
+      case 'pause.set': st.paused = !!a.on; return { ok: true, needA11y: !a.on };
+      case 'contacts.find': return { ket_qua: [{ ten: 'Trần Thanh Sang', so: ['0912345678'] }, { ten: 'Sang Kế Toán', so: ['0987654321'] }].filter(p => p.ten.toLowerCase().includes(String(a.q).toLowerCase().replace(/^(anh|chị) /, ''))), tong: 2 };
+      case 'call.now': return { ok: true, direct: true };
+      case 'zalo.chat': return { ok: true };
+      case 'app.open': return { ok: true, app: a.name };
       case 'kw.check': return {};
       case 'kw.enroll.info': {
         st.en = st.en || { wake: 0, start: 0, stop: 0 };
@@ -429,6 +458,7 @@ QUY TẮC:
    Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
 6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
+7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien, mo_zalo, mo_ung_dung, buổi nói chuyện tự kết thúc.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
 
 TÓM LƯỢC SỔ HIỆN TẠI (id trong ngoặc vuông):
@@ -473,6 +503,14 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: {
       nguoi: S('Tên người gửi hoặc nhóm, bỏ trống để xem tất cả'),
       so_gio: { type: 'INTEGER', description: 'Xem trong bao nhiêu giờ gần đây, mặc định 24' } } } },
+  { name: 'tim_danh_ba', description: 'Tìm người trong danh bạ điện thoại theo tên, trả về tên và số.',
+    parameters: { type: 'OBJECT', properties: { ten: S('Tên người cần tìm, ví dụ "Sang", "Tĩnh kế toán"') }, required: ['ten'] } },
+  { name: 'goi_dien', description: 'Gọi điện thoại thường tới một số. Buổi nói chuyện sẽ tự kết thúc để nhường máy cho cuộc gọi.',
+    parameters: { type: 'OBJECT', properties: { so: S('Số điện thoại'), ten: S('Tên người được gọi, nếu biết') }, required: ['so'] } },
+  { name: 'mo_zalo', description: 'Mở Zalo. Có số điện thoại thì mở thẳng cuộc trò chuyện Zalo với người đó.',
+    parameters: { type: 'OBJECT', properties: { so: S('Số điện thoại của người cần nhắn, bỏ trống để chỉ mở Zalo'), ten: S('Tên người, nếu có') } } },
+  { name: 'mo_ung_dung', description: 'Mở một ứng dụng trên điện thoại theo tên (danh bạ, bản đồ, YouTube, Gmail…).',
+    parameters: { type: 'OBJECT', properties: { ten: S('Tên ứng dụng') }, required: ['ten'] } },
   { name: 'hien_thi', description: 'Hiện một thẻ thông tin lên màn hình cho người dùng đọc.',
     parameters: { type: 'OBJECT', properties: {
       tieu_de: S('Tiêu đề ngắn'),
@@ -535,6 +573,51 @@ function handleTool(fc){
         const r = B('messages', { person: String(a.nguoi || ''), hours: Number(a.so_gio) || 24, limit: 40 });
         if (!r || !r.length) return { ket_qua: 'Không có tin nhắn nào được ghi nhận trong khoảng này.' };
         return { tin_nhan: r.map(m => ({ luc: fmtTs(m.ts), ung_dung: m.app, nguoi_gui: m.sender, noi_dung: String(m.text).slice(0, 400) })) };
+      }
+      case 'tim_danh_ba': {
+        const r = B('contacts.find', { q: String(a.ten || '') }) || {};
+        if (r.loi) return { loi: r.loi };
+        const list = r.ket_qua || [];
+        if (!list.length) return { ket_qua: 'Không có ai tên như vậy trong danh bạ.' };
+        addCard('Danh bạ: ' + a.ten, list.map((p, i) => (i + 1) + '. ' + p.ten + ' · ' + p.so.join(', ')));
+        return { ket_qua: list, tong: r.tong };
+      }
+      case 'goi_dien': {
+        const so = String(a.so || '').replace(/[^0-9+]/g, '');
+        if (so.length < 3) return { loi: 'Số không hợp lệ.' };
+        addCard('📞 Đang gọi', [(a.ten ? a.ten + ' · ' : '') + so]);
+        // Để trợ lý nói xong câu xác nhận rồi mới gọi, và nhả micro cho cuộc gọi.
+        setTimeout(() => {
+          if (session) session.stop();
+          setTimeout(() => {
+            const r = B('call.now', { number: so }) || {};
+            if (!r.ok) $('substatus').textContent = r.error || 'Không gọi được.';
+            else if (!r.direct) $('substatus').textContent = 'Chưa có quyền Gọi điện nên chỉ mở sẵn số, anh bấm gọi.';
+          }, 400);
+        }, 2600);
+        return { dang_goi: true, ghi_chu: 'Nói một câu thật ngắn kiểu "Dạ, em gọi ' + (a.ten || 'số này') + '" rồi dừng.' };
+      }
+      case 'mo_zalo': {
+        const so = String(a.so || '').replace(/[^0-9+]/g, '');
+        setTimeout(() => {
+          if (session) session.stop();
+          setTimeout(() => {
+            const r = so ? B('zalo.chat', { number: so }) : B('app.open', { name: 'zalo' });
+            if (!r || !r.ok) $('substatus').textContent = 'Không mở được Zalo.';
+          }, 300);
+        }, 2200);
+        return { dang_mo: true, ghi_chu: 'Nói ngắn "Dạ, em mở Zalo" rồi dừng. Gọi thoại qua Zalo thì anh tự bấm nút gọi trong Zalo.' };
+      }
+      case 'mo_ung_dung': {
+        const ten = String(a.ten || '');
+        setTimeout(() => {
+          if (session) session.stop();
+          setTimeout(() => {
+            const r = B('app.open', { name: ten });
+            if (!r || !r.ok) $('substatus').textContent = 'Không tìm thấy ứng dụng "' + ten + '".';
+          }, 300);
+        }, 2000);
+        return { dang_mo: true };
       }
       case 'hien_thi': addCard(String(a.tieu_de || 'Thông tin'), Array.isArray(a.dong) ? a.dong : [String(a.dong || '')]); return { da_hien: true };
       case 'ket_thuc': session && session.endSoon(); return { dang_ket_thuc: true };
@@ -755,6 +838,7 @@ class Session {
 
 async function startSession(firstText, wake){
   if (session) return;
+  if ((B('pause.get') || {}).paused){ setState('off', 'Trợ lý đang tạm dừng', 'Vào Cài đặt bật công tắc trên cùng để dùng lại.'); renderPause(); return; }
   cfg = B('config.get');
   if (!cfg.key){ show('vSet'); $('key').focus(); return; }
   if (B('rec.state').active){ setState('off', 'Đang ghi âm', 'Dừng ghi âm trong tab Sổ ghi trước khi nói chuyện.'); return; }
@@ -943,7 +1027,9 @@ const PERMS = [
   ['post', 'Hiện thông báo', 'Báo khi đang ghi âm và khi đã lưu xong.', null],
   ['exact', 'Báo thức đúng giờ', 'Để nhắc việc kêu đúng phút, kể cả khi máy đang ngủ.', 'exact'],
   ['fullscreen', 'Hiện toàn màn hình', 'Để màn hình nhắc việc tự bật lên khi máy khóa.', 'fullscreen'],
-  ['overlay', 'Hiện trên ứng dụng khác', 'Để gọi "trợ lý ơi" là app tự bật lên.', 'overlay']
+  ['overlay', 'Hiện trên ứng dụng khác', 'Để gọi "trợ lý ơi" là app tự bật lên.', 'overlay'],
+  ['contacts', 'Danh bạ', 'Để tìm người theo tên khi anh nhờ gọi điện.', null],
+  ['callPhone', 'Gọi điện', 'Để gọi luôn khi anh ra lệnh, không cần chạm tay.', null]
 ];
 function renderPerms(){
   const p = B('perms.get');
@@ -963,6 +1049,7 @@ function renderPerms(){
 }
 function renderSettings(){
   cfg = B('config.get');
+  renderPause();
   renderPerms();
   $('key').value = cfg.key || ''; $('name').value = cfg.name || '';
   $('liveModel').value = cfg.liveModel || ''; $('textModel').value = cfg.textModel || '';
@@ -1046,6 +1133,29 @@ $('kwOn').onchange = () => {
   if (on && r && r.ok === false){ $('kwOn').checked = false; B('kw.set', { on: false }); }
   setTimeout(renderKw, 300);
 };
+function renderPause(){
+  const p = B('pause.get') || {};
+  const on = !p.paused;
+  $('pauseCard').classList.toggle('off', !on);
+  $('pauseTog').classList.toggle('off', !on);
+  $('pauseTitle').textContent = on ? 'Trợ lý đang hoạt động' : '⏸ Trợ lý đang tạm dừng';
+  $('pauseSub').textContent = on
+    ? 'Tắt để dừng micro, nghe từ khóa, ghi âm, đọc thông báo và Trợ năng (cho app ngân hàng chạy được).'
+    : 'Micro, ghi âm, đọc thông báo và Trợ năng đã tắt. Nhắc việc vẫn chạy. Bật lại khi dùng ngân hàng xong.';
+  $('pauseHint').textContent = p.secure ? '' : 'Mẹo: kéo thanh thông báo xuống, bấm biểu tượng bút chì, thêm ô "Trợ lý" để bật/tắt nhanh mà không cần mở app.'
+    + (p.a11yWasOn ? ' Khi bật lại, máy sẽ mở trang Trợ năng để anh gạt bật lại (cấp quyền qua máy tính một lần thì app tự bật được, xem cuối trang).' : '');
+  $('pausedBar').classList.toggle('on', !on);
+  if (!on && session) session.stop();
+  return !on;
+}
+$('pauseTog').onclick = () => {
+  const paused = (B('pause.get') || {}).paused;
+  const r = B('pause.set', { on: !paused }) || {};
+  vibrate(20);
+  renderPause(); renderPerms(); renderKw();
+  if (r.needA11y) $('pauseHint').textContent = 'Máy đã mở trang Trợ năng: chạm "Trợ Lý Cá Nhân: ghi âm cuộc gọi" và gạt bật lại.';
+};
+$('resumeLink').onclick = () => { show('vSet'); };
 $('openMiui').onclick = () => B('open', { what: 'miui' });
 $('testRemind').onclick = () => {
   B('remind.test');
@@ -1095,6 +1205,7 @@ window.onNative = what => {
   if (what === 'rec'){ renderRecBtn(); }
   if (what === 'kw' && $('vSet').classList.contains('on')) renderKw();
   if (what === 'enroll' && $('vSet').classList.contains('on')) renderEnroll();
+  if (what === 'pause'){ renderPause(); if ($('vSet').classList.contains('on')) { renderPerms(); renderKw(); } }
   if (what === 'records'){
     if ($('vLog').classList.contains('on')) renderLog();
     if ($('vTasks').classList.contains('on')) renderTasks();
@@ -1112,10 +1223,11 @@ window.onAndroidBack = () => {
   return false;
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') renderRecBtn();
+  if (document.visibilityState === 'visible'){ renderRecBtn(); renderPause(); }
 });
 
 renderRecBtn();
+renderPause();
 if (!cfg.key) setState('off', 'Cần cài đặt lần đầu', 'Vào tab Cài đặt: cấp quyền và dán Gemini API key.');
 })();
 </script>

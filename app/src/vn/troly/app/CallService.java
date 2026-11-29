@@ -23,6 +23,10 @@ public class CallService extends AccessibilityService {
 
     @Override
     protected void onServiceConnected() {
+        if (Pause.paused(this)) { // đang tạm dừng: tự tắt lại để app ngân hàng không báo lỗi
+            try { disableSelf(); } catch (Exception ignored) { }
+            return;
+        }
         inst = this;
         am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         listener = new AudioManager.OnModeChangedListener() {
@@ -46,6 +50,7 @@ public class CallService extends AccessibilityService {
     /** Xem máy có đang trong cuộc gọi cần ghi không, rồi bật hoặc tắt thu âm cho khớp. */
     private void check() {
         h.removeCallbacks(recheck);
+        if (Pause.paused(this)) return;
         int mode = am.getMode();
         String voipApp = null;
         boolean inCall = false;
@@ -91,7 +96,7 @@ public class CallService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
-        if (am != null && listener != null) am.removeOnModeChangedListener(listener);
+        if (am != null && listener != null) try { am.removeOnModeChangedListener(listener); } catch (Exception ignored) { }
         if (recordingCall && "call".equals(Rec.kind())) Rec.stop(this);
         recordingCall = false;
         inst = null;

@@ -207,7 +207,7 @@ public class MainActivity extends Activity {
             if (ps != null) sm.registerListener(prox, ps, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
         } catch (Exception ignored) { }
         current = this;
-        if (Cfg.hotword(this) && ("off".equals(KeywordService.state) || "error".equals(KeywordService.state))) KeywordService.start(this);
+        if (!Pause.paused(this) && Cfg.hotword(this) && ("off".equals(KeywordService.state) || "error".equals(KeywordService.state))) KeywordService.start(this);
         notifyJs("perms");
         notifyJs("records");
     }
@@ -389,6 +389,8 @@ public class MainActivity extends Activity {
                 o.put("notif", notifOn());
                 o.put("exact", Reminders.canExact(this));
                 o.put("overlay", Settings.canDrawOverlays(this));
+                o.put("contacts", Phone.canContacts(this));
+                o.put("callPhone", Phone.canCall(this));
                 o.put("fullscreen", Build.VERSION.SDK_INT < 34
                         || ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).canUseFullScreenIntent());
                 return o;
@@ -396,7 +398,8 @@ public class MainActivity extends Activity {
             case "perms.request": {
                 final List<String> need = new ArrayList<>();
                 String[] all = {Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CALL_LOG,
-                        Manifest.permission.READ_CALENDAR, Manifest.permission.POST_NOTIFICATIONS};
+                        Manifest.permission.READ_CALENDAR, Manifest.permission.POST_NOTIFICATIONS,
+                        Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE};
                 for (String p : all) {
                     if (p.equals(Manifest.permission.POST_NOTIFICATIONS) && Build.VERSION.SDK_INT < 33) continue;
                     if (!has(p)) need.add(p);
@@ -542,6 +545,47 @@ public class MainActivity extends Activity {
             case "daily.run": Brain.runDaily(this, true); return "{\"ok\":true}";
             case "live": live = a.optBoolean("on"); return "{\"ok\":true}";
             case "near": return "{\"near\":" + near + "}";
+            case "pause.get": {
+                JSONObject o = new JSONObject();
+                o.put("paused", Pause.paused(this)); o.put("secure", Pause.canSecure(this));
+                o.put("a11y", Pause.a11yEnabled(this));
+                o.put("a11yWasOn", Cfg.sp(this).getBoolean("a11yWasOn", false));
+                return o;
+            }
+            case "pause.set": {
+                boolean done = Pause.set(this, a.optBoolean("on"));
+                if (!done) runOnUiThread(() -> open("a11y"));
+                return new JSONObject().put("ok", true).put("needA11y", !done);
+            }
+            case "contacts.find": return Phone.find(this, a.optString("q"));
+            case "call.now": {
+                if (Pause.paused(this)) return "{\"error\":\"App đang tạm dừng\"}";
+                final String num = a.optString("number");
+                final boolean[] ok = {false};
+                final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                runOnUiThread(() -> { ok[0] = Phone.call(MainActivity.this, num); latch.countDown(); });
+                latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
+                return new JSONObject().put("ok", ok[0]).put("direct", Phone.canCall(this));
+            }
+            case "zalo.chat": {
+                final String num = a.optString("number");
+                final boolean[] ok = {false};
+                final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                runOnUiThread(() -> { ok[0] = Phone.zaloChat(MainActivity.this, num); latch.countDown(); });
+                latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
+                return new JSONObject().put("ok", ok[0]);
+            }
+            case "app.open": {
+                final String name = a.optString("name");
+                final String[] got = {null};
+                final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                runOnUiThread(() -> {
+                    try { got[0] = Phone.openApp(MainActivity.this, name); } catch (Exception ignored) { }
+                    latch.countDown();
+                });
+                latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
+                return got[0] == null ? new JSONObject().put("ok", false) : new JSONObject().put("ok", true).put("app", got[0]);
+            }
             case "wake.done": runOnUiThread(this::wakeDone); return "{\"ok\":true}";
             case "wipe": db.wipe(this); return "{\"ok\":true}";
             case "openUrl": {

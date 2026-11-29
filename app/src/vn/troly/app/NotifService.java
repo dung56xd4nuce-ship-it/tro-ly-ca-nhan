@@ -80,6 +80,7 @@ public class NotifService extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
+        if (Pause.paused(this)) return;
         try {
             String pkg = sbn.getPackageName();
             if (pkg.equals(getPackageName()) || sbn.isOngoing()) return;

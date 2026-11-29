@@ -73,6 +73,7 @@ public class KeywordService extends Service {
 
     static boolean start(Context ctx) {
         Context c = ctx.getApplicationContext();
+        if (Pause.paused(c)) return false;
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             state = "error"; detail = "Chưa có quyền Micro.";
             return false;
