@@ -57,6 +57,15 @@ public class MainActivity extends Activity {
     };
     private PermissionRequest pending;
 
+    /** Kết thúc buổi nói chuyện với trợ lý (có cuộc gọi đến, hoặc bấm Kết thúc trên thông báo). */
+    static void endLive() {
+        final MainActivity a = current;
+        if (a == null) return;
+        a.runOnUiThread(() -> {
+            if (a.web != null) a.web.evaluateJavascript("window.endLive && window.endLive()", null);
+        });
+    }
+
     /** Báo cho giao diện biết dữ liệu vừa đổi ("records", "rec", "perms"). */
     static void notifyJs(final String what) {
         final MainActivity a = current;
@@ -230,6 +239,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         live = false;
+        LiveService.stop(this);
         if (current == this) current = null;
         if (web != null) {
             web.destroy();
@@ -543,7 +553,11 @@ public class MainActivity extends Activity {
                 });
                 return "{\"ok\":true}";
             case "daily.run": Brain.runDaily(this, true); return "{\"ok\":true}";
-            case "live": live = a.optBoolean("on"); return "{\"ok\":true}";
+            case "live": {
+                live = a.optBoolean("on");
+                if (live) LiveService.start(this); else LiveService.stop(this);
+                return "{\"ok\":true}";
+            }
             case "near": return "{\"near\":" + near + "}";
             case "pause.get": {
                 JSONObject o = new JSONObject();

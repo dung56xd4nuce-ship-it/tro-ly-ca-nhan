@@ -66,6 +66,8 @@
     </service>
     <service android:name=".KeywordService" android:exported="false"
         android:foregroundServiceType="microphone" />
+    <service android:name=".LiveService" android:exported="false"
+        android:foregroundServiceType="microphone" />
     <service android:name=".AlarmService" android:exported="false"
         android:foregroundServiceType="mediaPlayback" />
     <activity android:name=".AlarmActivity" android:exported="false" android:showWhenLocked="true"

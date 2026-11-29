@@ -458,7 +458,7 @@ QUY TẮC:
    Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
 6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
-7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien, mo_zalo, mo_ung_dung, buổi nói chuyện tự kết thúc.
+7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
 
 TÓM LƯỢC SỔ HIỆN TẠI (id trong ngoặc vuông):
@@ -600,24 +600,16 @@ function handleTool(fc){
       case 'mo_zalo': {
         const so = String(a.so || '').replace(/[^0-9+]/g, '');
         setTimeout(() => {
-          if (session) session.stop();
-          setTimeout(() => {
-            const r = so ? B('zalo.chat', { number: so }) : B('app.open', { name: 'zalo' });
-            if (!r || !r.ok) $('substatus').textContent = 'Không mở được Zalo.';
-          }, 300);
-        }, 2200);
-        return { dang_mo: true, ghi_chu: 'Nói ngắn "Dạ, em mở Zalo" rồi dừng. Gọi thoại qua Zalo thì anh tự bấm nút gọi trong Zalo.' };
+          const r = so ? B('zalo.chat', { number: so }) : B('app.open', { name: 'zalo' });
+          if (!r || !r.ok) $('substatus').textContent = 'Không mở được Zalo.';
+        }, 1500);
+        return { dang_mo: true, ghi_chu: 'Nói ngắn "Dạ, em mở Zalo" rồi tiếp tục nghe; buổi nói chuyện vẫn tiếp tục khi Zalo mở. Gọi thoại qua Zalo thì anh tự bấm nút gọi trong Zalo; khi cuộc gọi bắt đầu, em tự dừng.' };
       }
       case 'mo_ung_dung': {
         const ten = String(a.ten || '');
-        setTimeout(() => {
-          if (session) session.stop();
-          setTimeout(() => {
-            const r = B('app.open', { name: ten });
-            if (!r || !r.ok) $('substatus').textContent = 'Không tìm thấy ứng dụng "' + ten + '".';
-          }, 300);
-        }, 2000);
-        return { dang_mo: true };
+        const r = B('app.open', { name: ten });
+        if (!r || !r.ok) return { loi: 'Không tìm thấy ứng dụng "' + ten + '" trên máy.' };
+        return { da_mo: r.app, ghi_chu: 'Buổi nói chuyện vẫn tiếp tục, nói ngắn rồi nghe tiếp.' };
       }
       case 'hien_thi': addCard(String(a.tieu_de || 'Thông tin'), Array.isArray(a.dong) ? a.dong : [String(a.dong || '')]); return { da_hien: true };
       case 'ket_thuc': session && session.endSoon(); return { dang_ket_thuc: true };
@@ -694,7 +686,8 @@ class Session {
     src.connect(this.node);
     try { this.screenLock = await navigator.wakeLock.request('screen'); } catch {}
     this.idleTimer = setInterval(() => {
-      if (this.wake && !this.closed && this.sources.size === 0 && Date.now() - this.lastAct > 40000) this.stop();
+      const idle = Date.now() - this.lastAct;
+      if (!this.closed && this.sources.size === 0 && ((this.wake && idle > 40000) || (document.hidden && idle > 60000))) this.stop();
     }, 3000);
     this.connect();
   }
@@ -1213,6 +1206,7 @@ window.onNative = what => {
   }
   if (what === 'perms' && $('vSet').classList.contains('on')) renderPerms();
 };
+window.endLive = () => { if (session) session.stop(); };
 window.onWake = () => {
   closeDetail(); show('vTalk');
   if (!session) startSession('Anh vừa gọi em bằng từ khóa. Chỉ đáp ngắn đúng một chữ "Dạ" rồi im lặng chờ anh nói, không chào hỏi thêm.', true);
