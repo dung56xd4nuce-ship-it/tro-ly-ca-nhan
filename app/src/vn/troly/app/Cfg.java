@@ -22,7 +22,10 @@ final class Cfg {
     static boolean voip(Context c) { return sp(c).getBoolean("voip", true); }
     static boolean daily(Context c) { return sp(c).getBoolean("daily", true); }
     static String dailyTime(Context c) { return sp(c).getString("dailyTime", "21:00"); }
-    static int silence(Context c) { return sp(c).getInt("silence", 900); }
+    static int silence(Context c) {
+        int v = sp(c).getInt("silence", 1300);
+        return v == 900 ? 1300 : v; // 900 là mặc định cũ, hay cắt giữa câu
+    }
     static boolean autoRemind(Context c) { return sp(c).getBoolean("autoRemind", true); }
     static boolean clockBackup(Context c) { return sp(c).getBoolean("clockBackup", false); }
     static boolean remindInSilent(Context c) { return sp(c).getBoolean("remindInSilent", false); }

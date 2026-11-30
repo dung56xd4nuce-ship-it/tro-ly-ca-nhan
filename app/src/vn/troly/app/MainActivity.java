@@ -375,6 +375,7 @@ public class MainActivity extends Activity {
                 o.put("kwStop", Cfg.kwStop(this)); o.put("kwVibrate", Cfg.kwVibrate(this));
                 o.put("kwWake", Cfg.kwWake(this)); o.put("kwSens", Cfg.kwSensitivity(this)); o.put("kwOwner", Cfg.kwOwnerOnly(this));
                 o.put("voice", Cfg.sp(this).getString("voice", "Leda"));
+                o.put("dict", Cfg.sp(this).getString("dict", "")); o.put("hiAcc", Cfg.sp(this).getBoolean("hiAcc", false));
                 o.put("voiceStyle", Cfg.sp(this).getString("voiceStyle", DEF_STYLE));
                 return o;
             }
@@ -399,6 +400,8 @@ public class MainActivity extends Activity {
                 if (a.has("kwSens")) e.putString("kwSens", a.getString("kwSens"));
                 if (a.has("kwOwner")) e.putBoolean("kwOwner", a.getBoolean("kwOwner"));
                 if (a.has("voice")) e.putString("voice", a.getString("voice"));
+                if (a.has("dict")) e.putString("dict", a.getString("dict"));
+                if (a.has("hiAcc")) e.putBoolean("hiAcc", a.getBoolean("hiAcc"));
                 if (a.has("voiceStyle")) e.putString("voiceStyle", a.getString("voiceStyle").trim());
                 e.commit();
                 Daily.schedule(this);
@@ -564,6 +567,15 @@ public class MainActivity extends Activity {
                 java.io.OutputStream os = getContentResolver().openOutputStream(u);
                 try { os.write(h.array()); os.write(pcm); } finally { os.close(); }
                 return new JSONObject().put("ok", true).put("name", name);
+            }
+            case "dict.auto": {
+                java.util.LinkedHashSet<String> w = new java.util.LinkedHashSet<>(Phone.topNames(this, 40));
+                org.json.JSONArray it = db.items("", false, 300);
+                for (int i = 0; i < it.length() && w.size() < 80; i++) {
+                    String p = it.optJSONObject(i).optString("person").trim();
+                    if (!p.isEmpty() && p.length() < 40) w.add(p);
+                }
+                return new JSONObject().put("words", new org.json.JSONArray(w));
             }
             case "kw.log": return KwLog.all(this);
             case "kw.log.clear": KwLog.clear(this); return "{\"ok\":true}";

@@ -91,6 +91,28 @@ final class Phone {
         return res.put("ket_qua", out).put("tong", names.size());
     }
 
+    /** Tên trong danh bạ: người gắn sao và người hay liên lạc nhất trước. */
+    static List<String> topNames(Context c, int max) {
+        List<String> out = new java.util.ArrayList<>();
+        if (!canContacts(c)) return out;
+        Cursor cur = null;
+        try {
+            cur = c.getContentResolver().query(ContactsContract.Contacts.CONTENT_URI,
+                    new String[]{ContactsContract.Contacts.DISPLAY_NAME},
+                    ContactsContract.Contacts.HAS_PHONE_NUMBER + "=1", null,
+                    ContactsContract.Contacts.STARRED + " DESC, " + ContactsContract.Contacts.TIMES_CONTACTED + " DESC, "
+                            + ContactsContract.Contacts.LAST_TIME_CONTACTED + " DESC");
+            while (cur != null && cur.moveToNext() && out.size() < max) {
+                String n = cur.getString(0);
+                if (n != null && !n.trim().isEmpty() && n.length() < 40) out.add(n.trim());
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cur != null) cur.close();
+        }
+        return out;
+    }
+
     /** Gọi ngay (cần quyền gọi điện); không có quyền thì mở bàn phím quay số sẵn số. */
     static boolean call(Context c, String number) {
         String d = digits(number);

@@ -31,7 +31,7 @@
   #substatus{font-size:14px;color:var(--mute);text-align:center;min-height:18px;max-width:420px}
   #stage{flex:1;min-height:0;width:100%;max-width:560px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
   .lbl{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-  #heard{font-size:18px;line-height:1.35;color:#9ee6bd;overflow-wrap:anywhere}
+  #heard{font-size:18px;line-height:1.35;color:#9ee6bd;overflow-wrap:anywhere;cursor:pointer}
   #say{font-size:18px;line-height:1.4;color:#ffe3c4;overflow-wrap:anywhere}
   .cardx{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
   .cardx h3{font-size:16px;margin:0 0 8px}
@@ -130,13 +130,14 @@
   <div id="status">Chạm để nói chuyện</div>
   <div id="substatus"></div>
   <div id="stage" aria-live="polite">
-    <div class="lbl" id="heardLbl" hidden>Anh vừa nói</div>
+    <div class="lbl" id="heardLbl" hidden>Anh vừa nói <span style="text-transform:none;letter-spacing:0;font-weight:400">· chạm để sửa</span></div>
     <div id="heard"></div>
     <div class="lbl" id="sayLbl" hidden>Trợ lý</div>
     <div id="say"></div>
     <div id="cards"></div>
   </div>
   <button id="big" class="off" aria-label="Bắt đầu hoặc dừng nói chuyện">Nói</button>
+  <button class="btn" id="hiTog" style="flex:none;padding:8px 14px;font-size:14px"></button>
   <form class="ask" id="askForm">
     <input id="askText" placeholder="Hoặc gõ câu hỏi…" autocomplete="off">
     <button type="submit">Gửi</button>
@@ -211,6 +212,13 @@
   <div class="hint">Nếu báo lỗi mô hình, thử gemini-3.1-flash-live-preview (nói chuyện) hoặc gemini-3.5-flash (chép lời).</div>
   <label for="silence">Im lặng bao lâu thì trợ lý trả lời (ms)</label>
   <input id="silence" type="number" min="400" max="4000" step="100">
+
+  <h2 class="sec">Nghe chính xác</h2>
+  <label class="sw"><input type="checkbox" id="hiAcc"> Chế độ chính xác cao</label>
+  <div class="hint">Mỗi câu anh nói được ghi trọn rồi gửi cho mô hình chép lời mạnh, đối chiếu với từ điển riêng, xong mới chuyển cho trợ lý. Chính xác hơn nhiều, nhưng trả lời chậm hơn khoảng 1–2 giây. Bật/tắt nhanh ở tab Trợ lý.</div>
+  <label for="dict">Từ điển riêng (mỗi dòng một tên, mã hiệu hay thuật ngữ)</label>
+  <textarea id="dict" rows="5" placeholder="Trần Thanh Sang&#10;Lê Xuân Tĩnh&#10;BT07, LK15, LK16&#10;cọc nghiêng&#10;nghiệm thu"></textarea>
+  <div class="hint">App tự thêm tên trong danh bạ hay gọi và người trong Sổ ghi. Dùng cho cả hai chế độ.</div>
 
   <h2 class="sec">Giọng trợ lý</h2>
   <label for="voice">Giọng nền</label>
@@ -361,6 +369,7 @@ const mock = (() => {
       case 'kw.log': return [{ ts: Date.now() - 60000, key: 'wake', heard: 'hey trợ lý', ok: false, detail: 'không phải giọng chủ máy (31%, cần 52%) · bỏ qua' },
         { ts: Date.now() - 300000, key: 'wake', heard: 'hey trợ lý', ok: true, detail: 'giống giọng mẫu 63% (cần 40%), điểm mô hình 41%, giọng chủ máy 71% ✓' }];
       case 'kw.log.clear': return { ok: true };
+      case 'dict.auto': return { words: ['Trần Thanh Sang', 'Lê Xuân Tĩnh'] };
       case 'audio.save': return { ok: true, name: 'TroLy-giong-test.wav' };
       case 'pause.get': return { paused: !!st.paused, secure: false, a11y: !st.paused, a11yWasOn: true };
       case 'pause.set': st.paused = !!a.on; return { ok: true, needA11y: !a.on };
@@ -396,6 +405,7 @@ function B(method, args){
 
 let cfg = B('config.get');
 if (!native) window.__tool = fc => handleTool(fc);
+if (!native) window.__t = { mk: () => new Session(''), cfg: o => Object.assign(cfg, o), setTr: f => { transcribeAccurate = f; } };
 
 // ---------- định dạng ----------
 const p2 = n => String(n).padStart(2, '0');
@@ -493,6 +503,7 @@ QUY TẮC:
 2. Chỉ trả lời theo dữ liệu tìm được. Không thấy thì nói rõ là sổ chưa có, không đoán, không bịa.
 3. Khi ${who} kể một thông tin, giao một việc, hay nhắc một lịch hẹn cần nhớ, gọi luu_ghi_nho ngay rồi xác nhận lại bằng một câu ngắn. Ngày giờ quy đổi ra dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm.
 4. Khi câu trả lời có danh sách, con số, ngày giờ, tên người hay địa chỉ, gọi hien_thi TRƯỚC để đưa nội dung lên màn hình, rồi mới nói. Lời nói chỉ cần tóm gọn, chi tiết để trên màn hình.
+4b. ĐỌC LẠI TRƯỚC KHI LƯU: trước khi gọi luu_ghi_nho có ngày giờ, nhac_luc hoặc tên người, đọc lại thật ngắn những gì sẽ lưu (việc gì, ai, mấy giờ ngày nào) và hỏi "đúng không ạ?". Chỉ lưu khi ${who} xác nhận; nếu ${who} sửa thì lưu theo bản đã sửa. Thông tin đơn giản không có giờ, tên thì lưu luôn.
 5. Khi ${who} báo đã làm xong việc nào, gọi danh_dau_xong với id của việc đó.
 5b. NHẮC VIỆC: app CÓ THỂ tự đổ chuông báo thức, bật màn hình và đọc to lời nhắc đúng giờ, kể cả khi điện thoại khóa màn hình hay đang để túi. Khi ${who} nhờ nhắc, đánh thức, hẹn giờ, hoặc nói tới lịch hẹn có giờ cụ thể: gọi luu_ghi_nho kèm nhac_luc (lịch hẹn thì mặc định nhắc trước 30 phút, trừ khi được dặn khác; việc thì nhắc đúng giờ). Đổi hoặc bỏ nhắc của mục có sẵn thì gọi hen_nhac.
    Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
@@ -502,7 +513,7 @@ QUY TẮC:
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
 
-TÓM LƯỢC SỔ HIỆN TẠI (id trong ngoặc vuông):
+${dictWords().length ? 'TÊN RIÊNG VÀ THUẬT NGỮ HAY GẶP (nghe gần giống thì hiểu theo đúng các từ này): ' + dictWords().join(', ') + '\n\n' : ''}TÓM LƯỢC SỔ HIỆN TẠI (id trong ngoặc vuông):
 Việc đang mở:
 ${list(d.tasks, i => `- [${i.id}] ${itemLine(i)}`)}
 Lịch hẹn sắp tới:
@@ -699,6 +710,51 @@ class Mic extends AudioWorkletProcessor {
 }
 registerProcessor('mic', Mic);`;
 
+// ---------- từ điển riêng & chép lời chính xác cao ----------
+let dictCache = null;
+function dictWords(){
+  if (dictCache) return dictCache;
+  const own = String(cfg.dict || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+  const auto = (B('dict.auto') || {}).words || [];
+  const seen = new Set(); const out = [];
+  own.concat(auto).forEach(w => { const k = w.toLowerCase(); if (!seen.has(k)){ seen.add(k); out.push(w); } });
+  dictCache = out.slice(0, 120);
+  return dictCache;
+}
+function pcmToWavB64(i16){
+  const len = i16.length * 2, buf = new ArrayBuffer(44 + len), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + len, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, len, true);
+  new Int16Array(buf, 44).set(i16);
+  return bufToB64(buf);
+}
+/** Gửi cả câu vừa nói cho mô hình chép lời mạnh để lấy đúng từng chữ. */
+async function transcribeAccurate(i16){
+  const who = cfg.name || 'anh';
+  const dict = dictWords();
+  const prompt = 'Chép lại CHÍNH XÁC lời nói tiếng Việt trong đoạn âm thanh. Người nói là ' + who + ', đang ra lệnh hoặc hỏi trợ lý riêng về công việc và cuộc sống.'
+    + (dict.length ? '\nCác tên riêng, mã hiệu và thuật ngữ hay gặp (nghe gần giống thì viết đúng theo danh sách này): ' + dict.join(', ') + '.' : '')
+    + '\nChỉ trả về đúng câu đã nói, viết tiếng Việt có dấu, giữ nguyên số và mã hiệu. Không giải thích, không thêm dấu ngoặc. Nếu không có lời nói rõ ràng, trả về chuỗi rỗng.';
+  const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: 'audio/wav', data: pcmToWavB64(i16) } }] }],
+    generationConfig: { temperature: 0 } });
+  const models = [cfg.textModel || 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+  let lastErr = '';
+  for (const m of [...new Set(models)]){
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key }, body });
+      if (r.status === 404){ lastErr = 'Không có mô hình ' + m; continue; }
+      const j = await r.json();
+      if (!r.ok) throw new Error((j.error && j.error.message) || ('lỗi ' + r.status));
+      const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      return parts.filter(p => !p.thought).map(p => p.text || '').join('').trim().replace(/^["“]|["”]$/g, '');
+    } catch (e) { lastErr = String(e.message || e); }
+  }
+  throw new Error(lastErr || 'Không chép lời được');
+}
+
 // ---------- buổi nói chuyện ----------
 let session = null;
 
@@ -708,6 +764,56 @@ class Session {
     this.sources = new Set(); this.nextTime = 0; this.closed = false; this.firstText = firstText || '';
     this.handle = null; this.everReady = false; this.retries = 0; this.ending = false;
     this.heardText = ''; this.sayText = ''; this.userOpen = false; this.aiOpen = false;
+    // Chế độ chính xác cao: app tự tách từng câu, chép lời bằng mô hình mạnh rồi mới gửi chữ cho trợ lý.
+    this.hi = !!cfg.hiAcc;
+    this.vadOn = false; this.vadBuf = []; this.pre = []; this.loudRun = 0; this.quiet = 0; this.floor = 300; this.busy = 0;
+  }
+  /** Tách câu bằng mức âm lượng (mỗi khối 0,1 giây). */
+  vad(i16){
+    let sum = 0;
+    for (let i = 0; i < i16.length; i++) sum += i16[i] * i16[i];
+    const rms = Math.sqrt(sum / i16.length);
+    if (!this.vadOn) this.floor = Math.min(Math.max(this.floor * 0.97 + rms * 0.03, 80), Math.max(rms, 80) * 1.5);
+    const speaking = this.sources.size > 0;
+    const th = Math.max(speaking ? 1600 : 450, this.floor * (speaking ? 5 : 3));
+    const loud = rms > th;
+    if (!this.vadOn){
+      this.pre.push(i16); if (this.pre.length > 4) this.pre.shift();
+      this.loudRun = loud ? this.loudRun + 1 : 0;
+      if (this.loudRun >= 2){
+        this.vadOn = true; this.vadBuf = this.pre.slice(); this.pre = []; this.quiet = 0;
+        if (speaking){ this.stopPlayback(); this.ignoreTurn = true; } // anh nói chen: dừng trợ lý
+        setState('listen', 'Đang nghe…', '');
+        this.lastAct = Date.now();
+      }
+      return;
+    }
+    this.vadBuf.push(i16);
+    this.quiet = loud ? 0 : this.quiet + 1;
+    const silenceChunks = Math.round((cfg.silence || 1300) / 100);
+    if (this.quiet >= silenceChunks || this.vadBuf.length >= 300) this.endUtterance();
+  }
+  async endUtterance(){
+    this.vadOn = false;
+    const chunks = this.vadBuf; this.vadBuf = [];
+    const n = chunks.reduce((a, c) => a + c.length, 0);
+    if (n < 16000 * 0.5) return; // dưới nửa giây: tiếng động
+    const all = new Int16Array(n); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+    const id = ++this.busy;
+    setState('connecting', 'Đang nghe kỹ…', '');
+    try {
+      const text = await transcribeAccurate(all);
+      if (this.closed || id !== this.busy) return;
+      if (!text){ setState('listen', 'Đang nghe', 'Chưa nghe rõ, anh nói lại giúp em.'); return; }
+      this.heardText = text; showHeard(text);
+      this.lastAct = Date.now();
+      if (kwNorm(text).includes(kwNorm(cfg.kwStart || 'trợ lý ghi âm'))){ startRecording(); return; }
+      this.ignoreTurn = false;
+      if (this.ws && this.ws.readyState === 1 && this.ready) this.ws.send(JSON.stringify({ realtimeInput: { text } }));
+      setState('listen', 'Đang nghe', '');
+    } catch (e) {
+      if (!this.closed) setState('listen', 'Đang nghe', 'Không chép lời được: ' + e.message);
+    }
   }
   endSoon(){
     this.ending = true;
@@ -747,7 +853,7 @@ class Session {
         tools: TOOLS,
         inputAudioTranscription: {},
         outputAudioTranscription: {},
-        realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: cfg.silence || 900 } },
+        realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: cfg.silence || 1300, endOfSpeechSensitivity: 'END_SENSITIVITY_LOW' } },
         contextWindowCompression: { slidingWindow: {} },
         sessionResumption: this.handle ? { handle: this.handle } : {}
       }}));
@@ -774,6 +880,7 @@ class Session {
   }
   onMic({ pcm }){
     if (!this.ready || !this.ws || this.ws.readyState !== 1) return;
+    if (this.hi){ this.vad(new Int16Array(pcm)); return; }
     this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: bufToB64(pcm), mimeType: 'audio/pcm;rate=16000' } } }));
   }
   onServer(msg){
@@ -781,7 +888,7 @@ class Session {
       this.ready = true;
       if (!this.everReady){
         this.everReady = true;
-        setState('listen', 'Đang nghe', 'Cứ nói tự nhiên. Có thể nói chen khi trợ lý đang nói.');
+        setState('listen', 'Đang nghe', this.hi ? '🎯 Chế độ chính xác cao: nói hết câu rồi ngừng một chút.' : 'Cứ nói tự nhiên. Có thể nói chen khi trợ lý đang nói.');
         this.ws.send(JSON.stringify({ realtimeInput: { text: this.firstText || 'Bắt đầu.' } }));
       } else {
         setState('listen', 'Đã nối lại', 'Cứ nói tiếp.');
@@ -811,7 +918,7 @@ class Session {
     }
     if (sc.modelTurn && sc.modelTurn.parts){
       for (const p of sc.modelTurn.parts){
-        if (p.inlineData && p.inlineData.data && String(p.inlineData.mimeType || 'audio').startsWith('audio')) this.play(p.inlineData.data);
+        if (p.inlineData && p.inlineData.data && String(p.inlineData.mimeType || 'audio').startsWith('audio') && !this.ignoreTurn) this.play(p.inlineData.data);
       }
     }
     if (sc.outputTranscription && sc.outputTranscription.text){
@@ -820,7 +927,7 @@ class Session {
       this.sayText += sc.outputTranscription.text;
       showSay(this.sayText.trim());
     }
-    if (sc.turnComplete){ this.aiOpen = false; this.userOpen = false; }
+    if (sc.turnComplete){ this.aiOpen = false; this.userOpen = false; this.ignoreTurn = false; }
   }
   play(b64){
     if (this.muted) return;
@@ -892,7 +999,7 @@ const kwNorm = t => ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u03
 async function startSession(firstText, wake){
   if (session) return;
   if ((B('pause.get') || {}).paused){ setState('off', 'Trợ lý đang tạm dừng', 'Vào Cài đặt bật công tắc trên cùng để dùng lại.'); renderPause(); return; }
-  cfg = B('config.get');
+  cfg = B('config.get'); dictCache = null;
   if (!cfg.key){ show('vSet'); $('key').focus(); return; }
   if (B('rec.state').active){ setState('off', 'Đang ghi âm', 'Dừng ghi âm trong tab Sổ ghi trước khi nói chuyện.'); return; }
   if (!navigator.mediaDevices || !window.AudioWorkletNode){
@@ -913,6 +1020,12 @@ function pocket(){ const r = B('near'); return !!(r && r.near); }
 big.onclick = () => {
   if (pocket()){ vibrate(15); $('substatus').textContent = 'Máy đang bị che (trong túi) nên bỏ qua lần chạm này.'; return; }
   if (session) session.stop(); else startSession();
+};
+$('heard').onclick = () => {
+  const t = $('heard').textContent.trim();
+  if (!t) return;
+  $('askText').value = t; $('askText').focus();
+  $('substatus').textContent = 'Sửa lại câu cho đúng rồi bấm Gửi.';
 };
 $('askForm').onsubmit = e => {
   e.preventDefault();
@@ -1110,7 +1223,8 @@ function renderSettings(){
   renderPerms();
   $('key').value = cfg.key || ''; $('name').value = cfg.name || '';
   $('liveModel').value = cfg.liveModel || ''; $('textModel').value = cfg.textModel || '';
-  $('silence').value = cfg.silence || 900;
+  $('silence').value = cfg.silence || 1300;
+  $('dict').value = cfg.dict || ''; $('hiAcc').checked = !!cfg.hiAcc;
   $('autoRecord').checked = !!cfg.autoRecord; $('voip').checked = !!cfg.voip; $('daily').checked = !!cfg.daily;
   $('dailyTime').value = cfg.dailyTime || '21:00';
   $('autoRemind').checked = cfg.autoRemind !== false; $('clockBackup').checked = !!cfg.clockBackup;
@@ -1211,6 +1325,16 @@ $('kwOn').onchange = () => {
   if (on && r && r.ok === false){ $('kwOn').checked = false; B('kw.set', { on: false }); }
   setTimeout(renderKw, 300);
 };
+function renderHi(){
+  const on = !!cfg.hiAcc;
+  $('hiTog').textContent = on ? '🎯 Chính xác cao: BẬT' : '🎯 Chính xác cao: tắt';
+  $('hiTog').style.borderColor = on ? 'var(--listen)' : 'var(--line)';
+  if ($('hiAcc')) $('hiAcc').checked = on;
+}
+$('hiTog').onclick = () => {
+  B('config.set', { hiAcc: !cfg.hiAcc }); cfg = B('config.get'); renderHi();
+  if (session){ session.stop(); $('substatus').textContent = 'Đã đổi chế độ, bấm Nói để bắt đầu lại.'; }
+};
 function renderPause(){
   const p = B('pause.get') || {};
   const on = !p.paused;
@@ -1240,6 +1364,8 @@ function voiceSample(){
   const who = cfg.name || 'anh';
   return `Dạ, em chào ${who} ạ! Em là trợ lý riêng của ${who} đây. Hôm nay ${who} có ba việc cần làm và một cuộc họp lúc hai giờ chiều. ${who} cần em nhắc gì thì cứ gọi em nhé!`;
 }
+$('hiAcc').onchange = () => { B('config.set', { hiAcc: $('hiAcc').checked }); cfg = B('config.get'); renderHi(); };
+$('dict').onchange = () => { B('config.set', { dict: $('dict').value }); dictCache = null; };
 $('voice').onchange = () => B('config.set', { voice: $('voice').value });
 $('voiceStyle').onchange = () => B('config.set', { voiceStyle: $('voiceStyle').value.trim() || DEF_STYLE });
 $('voiceTry').onclick = async () => {
@@ -1324,9 +1450,10 @@ $('saveSet').onclick = () => {
   B('config.set', {
     key: $('key').value.replace(/\s+/g, ''), name: $('name').value.trim(),
     liveModel: $('liveModel').value.trim() || 'gemini-3.8-live', textModel: $('textModel').value.trim() || 'gemini-3.7-flash',
-    silence: Math.max(400, Math.min(4000, parseInt($('silence').value, 10) || 900)),
+    silence: Math.max(400, Math.min(4000, parseInt($('silence').value, 10) || 1300)),
     autoRecord: $('autoRecord').checked, voip: $('voip').checked, daily: $('daily').checked,
     dailyTime: $('dailyTime').value || '21:00',
+    dict: $('dict').value, hiAcc: $('hiAcc').checked,
     voice: $('voice').value, voiceStyle: $('voiceStyle').value.trim() || DEF_STYLE,
     autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked,
     kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked,
@@ -1379,6 +1506,7 @@ document.addEventListener('visibilitychange', () => {
 
 renderRecBtn();
 renderPause();
+renderHi();
 if (!cfg.key) setState('off', 'Cần cài đặt lần đầu', 'Vào tab Cài đặt: cấp quyền và dán Gemini API key.');
 })();
 </script>
