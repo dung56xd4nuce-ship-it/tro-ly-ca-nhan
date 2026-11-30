@@ -565,6 +565,8 @@ public class MainActivity extends Activity {
                 try { os.write(h.array()); os.write(pcm); } finally { os.close(); }
                 return new JSONObject().put("ok", true).put("name", name);
             }
+            case "kw.log": return KwLog.all(this);
+            case "kw.log.clear": KwLog.clear(this); return "{\"ok\":true}";
             case "kw.stopCapture":
                 startService(new Intent(this, KeywordService.class).setAction(KeywordService.STOP_CAPTURE));
                 return "{\"ok\":true}";

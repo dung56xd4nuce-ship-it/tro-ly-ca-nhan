@@ -13,6 +13,11 @@ final class Agc {
                 AutomaticGainControl g = AutomaticGainControl.create(ar.getAudioSessionId());
                 if (g != null) g.setEnabled(true);
             }
+            // Trừ bớt âm thanh do chính máy phát ra (loa ngoài).
+            if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+                android.media.audiofx.AcousticEchoCanceler e = android.media.audiofx.AcousticEchoCanceler.create(ar.getAudioSessionId());
+                if (e != null) e.setEnabled(true);
+            }
         } catch (Exception ignored) { }
     }
 }

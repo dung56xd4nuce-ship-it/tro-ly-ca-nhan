@@ -104,10 +104,11 @@ final class KwModel {
         Owner o = new Owner();
         o.center = mean(all, -1);
         o.n = all.size();
-        // Ngưỡng: lần dạy kém giống nhất so với các lần còn lại, trừ một khoảng an toàn.
-        float min = 1f;
-        for (int i = 0; i < all.size(); i++) min = Math.min(min, cos(all.get(i), mean(all, i)));
-        o.thr = Math.max(0.15f, Math.min(0.8f, min - 0.08f));
+        // Ngưỡng theo lần dạy điển hình (trung vị) trừ khoảng an toàn; mức sàn 45% để giọng người khác không lọt.
+        List<Float> sims = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) sims.add(cos(all.get(i), mean(all, i)));
+        java.util.Collections.sort(sims);
+        o.thr = Math.max(0.45f, Math.min(0.8f, sims.get(sims.size() / 2) - 0.12f));
         owner = o;
         return o;
     }
@@ -176,9 +177,12 @@ final class KwModel {
 
         /** Ngưỡng điểm mô hình (mức 1): thấp hơn lần nói mẫu yếu nhất một khoảng an toàn. */
         float confThr() {
-            float min = 1f;
-            for (float x : confs) if (x > 0) min = Math.min(min, x);
-            return Math.max(0.05f, min * 0.6f);
+            // Theo mẫu điển hình (trung vị), không theo mẫu tệ nhất; không bao giờ dưới 20%.
+            List<Float> ok = new ArrayList<>();
+            for (float x : confs) if (x > 0) ok.add(x);
+            if (ok.isEmpty()) return 0.3f;
+            java.util.Collections.sort(ok);
+            return Math.max(0.2f, ok.get(ok.size() / 2) * 0.6f);
         }
 
         /** Độ dài mẫu dài nhất, tính bằng số mẫu âm thanh. */
@@ -207,19 +211,24 @@ final class KwModel {
             return Math.max(0f, Math.min(1f, 1f - best / (2f * dtwThr)));
         }
 
-        /** Ngưỡng khoảng cách: mẫu xa nhất so với các mẫu còn lại, cộng 35% dư. */
+        /** Ngưỡng khoảng cách theo mẫu điển hình (trung vị), để một mẫu lạ không làm lỏng ngưỡng. */
         void recompute() {
             dtwThr = 0;
             if (size() < 2) return;
-            for (int i = 0; i < size(); i++) {
-                float best = Float.MAX_VALUE;
-                for (int j = 0; j < size(); j++) {
-                    if (i == j) continue;
-                    best = Math.min(best, Math.min(Mfcc.subDtw(feats.get(i), feats.get(j)), Mfcc.subDtw(feats.get(j), feats.get(i))));
-                }
-                dtwThr = Math.max(dtwThr, best);
+            List<Float> d = new ArrayList<>();
+            for (int i = 0; i < size(); i++) d.add(nearest(i));
+            java.util.Collections.sort(d);
+            dtwThr = d.get(d.size() / 2) * 1.4f;
+        }
+
+        /** Khoảng cách từ mẫu i tới mẫu gần nó nhất. */
+        float nearest(int i) {
+            float best = Float.MAX_VALUE;
+            for (int j = 0; j < size(); j++) {
+                if (i == j) continue;
+                best = Math.min(best, Math.min(Mfcc.subDtw(feats.get(i), feats.get(j)), Mfcc.subDtw(feats.get(j), feats.get(i))));
             }
-            dtwThr *= 1.35f;
+            return best;
         }
     }
 
@@ -243,6 +252,8 @@ final class KwModel {
             JSONArray fs = o.optJSONArray("files"), cs = o.optJSONArray("confs");
             if (fs != null) {
                 for (int i = 0; i < fs.length(); i++) {
+                    float cf = cs == null ? 0.3f : (float) cs.optDouble(i, 0.3);
+                    if (cf < 0.15f) continue; // mẫu cũ không đạt: bỏ, không dùng để tính ngưỡng
                     float[][] f = read(new File(dir(c), fs.getString(i)));
                     if (f == null) continue;
                     s.feats.add(f);

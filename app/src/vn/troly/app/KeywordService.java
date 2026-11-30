@@ -402,6 +402,16 @@ public class KeywordService extends Service {
                 String keys = kStart + "|" + kStop + "|" + kWake;
                 boolean cap = aac != null;
 
+                boolean media = !cap && !pendingCapture && ((AudioManager) getSystemService(AUDIO_SERVICE)).isMusicActive();
+                if (media) {
+                    if (ar != null) { try { ar.stop(); } catch (Exception ignored) { } ar.release(); ar = null; }
+                    if (!"paused".equals(state) || !detail.startsWith("Máy đang phát")) {
+                        setState("paused", "Máy đang phát âm thanh (phim, nhạc…) nên tạm ngừng nghe từ khóa.");
+                        lastKeys = "";
+                    }
+                    Thread.sleep(1500);
+                    continue;
+                }
                 if (shouldPause()) {
                     if (cap) {
                         finish(aac, file, peak);
@@ -477,9 +487,11 @@ public class KeywordService extends Service {
                     KwModel.Owner ow = Cfg.kwOwnerOnly(this) ? KwModel.owner(this) : null;
                     float spkSim = ow == null ? 1f : KwModel.cos(spkVec(res), ow.center);
                     float spkNeed = ow == null ? 0f : ow.thr + ownerAdj(this);
+                    String logKey = null;
                     for (int q = 0; q < 3; q++) {
                         float c = matchConf(words, keyNorms[q]);
                         if (c < 0) continue;
+                        if (logKey == null) logKey = keyIds[q];
                         // Phương án 2: cả đoạn nói phải đúng là từ khóa, không lẫn lời khác.
                         if (extra || !said.equals(keyNorms[q])) {
                             if (note == null) note = "lẫn trong câu nói khác · bỏ qua";
@@ -515,6 +527,10 @@ public class KeywordService extends Service {
                         if (note == null || ok || note.startsWith("lẫn")) note = info + (ok ? " ✓" : " · bỏ qua");
                     }
                     cWake = out[0]; cStart = out[1]; cStop = out[2];
+                    if (logKey != null) {
+                        boolean any = out[0] >= 0 || out[1] >= 0 || out[2] >= 0;
+                        KwLog.add(this, logKey, text.replace("[unk]", "…"), note == null ? "" : note, any);
+                    }
                     if (!text.isEmpty() && !"[unk]".equals(text)) {
                         heard = text.replace("[unk]", "…") + " · " + (note == null ? "không đủ từ khóa" : note);
                         MainActivity.notifyJs("kw");

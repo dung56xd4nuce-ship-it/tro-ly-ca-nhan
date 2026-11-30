@@ -229,6 +229,12 @@
     <div id="kwStatus">Đang tắt</div>
     <div class="hint" id="kwHeard"></div>
   </div>
+  <details class="note" id="kwLogBox" style="margin-top:10px">
+    <summary style="font-weight:600">Nhật ký nghe từ khóa (20 lần gần nhất)</summary>
+    <div id="kwLog" style="margin-top:8px"></div>
+    <button class="btn" id="kwLogClear" style="margin-top:8px">Xóa nhật ký</button>
+  </details>
+  <div class="hint">Khi máy đang phát phim, nhạc, app tạm ngừng nghe từ khóa gọi trợ lý để không bị bật nhầm.</div>
   <label for="kwWake">Từ khóa gọi trợ lý (mở app và nói chuyện)</label>
   <input id="kwWake" placeholder="trợ lý ơi">
   <label for="kwStart">Câu lệnh ghi âm (nói khi đang trò chuyện với trợ lý)</label>
@@ -352,6 +358,9 @@ const mock = (() => {
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
       case 'wake.done': return { ok: true };
       case 'near': return { near: false };
+      case 'kw.log': return [{ ts: Date.now() - 60000, key: 'wake', heard: 'hey trợ lý', ok: false, detail: 'không phải giọng chủ máy (31%, cần 52%) · bỏ qua' },
+        { ts: Date.now() - 300000, key: 'wake', heard: 'hey trợ lý', ok: true, detail: 'giống giọng mẫu 63% (cần 40%), điểm mô hình 41%, giọng chủ máy 71% ✓' }];
+      case 'kw.log.clear': return { ok: true };
       case 'audio.save': return { ok: true, name: 'TroLy-giong-test.wav' };
       case 'pause.get': return { paused: !!st.paused, secure: false, a11y: !st.paused, a11yWasOn: true };
       case 'pause.set': st.paused = !!a.on; return { ok: true, needA11y: !a.on };
@@ -1170,13 +1179,27 @@ function enrollTake(k){
 }
 const KW_STATE = { off: 'Đang tắt', loading: 'Đang nạp mô hình tiếng Việt (lần đầu mất vài giây)…', listening: '🟢 Đang nghe từ khóa',
   capturing: '🔴 Đang ghi âm', paused: '⏸ Tạm dừng', error: '⚠ Có lỗi' };
+function renderKwLog(){
+  const list = B('kw.log') || [];
+  const box = $('kwLog'); box.textContent = '';
+  if (!list.length){ box.appendChild(el('div', 'hint', 'Chưa có lần nào.')); return; }
+  list.forEach(x => {
+    const row = el('div', '', ''); row.style.cssText = 'padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4';
+    row.appendChild(el('div', '', (x.ok ? '✅ ' : '⛔ ') + fmtTs(x.ts) + ' · "' + x.heard + '"'));
+    row.appendChild(el('div', 'hint', x.detail)).style.marginTop = '2px';
+    box.appendChild(row);
+  });
+}
 function renderKw(){
+  if ($('kwLogBox').open) renderKwLog();
   const k = B('kw.state') || {};
   const on = !!k.on;
   $('kwStatus').textContent = (on || k.state === 'error' ? (KW_STATE[k.state] || k.state) : 'Đang tắt') + (k.detail && on ? ' · ' + k.detail : '');
   $('kwHeard').textContent = on && k.heard ? 'Vừa nghe được: "' + k.heard + '"' : '';
 }
 setInterval(() => { if ($('vSet').classList.contains('on')) renderKw(); }, 1000);
+$('kwLogBox').addEventListener('toggle', () => { if ($('kwLogBox').open) renderKwLog(); });
+$('kwLogClear').onclick = () => { B('kw.log.clear'); renderKwLog(); };
 $('kwSens').onchange = () => B('config.set', { kwSens: $('kwSens').value });
 $('kwOwner').onchange = () => B('config.set', { kwOwner: $('kwOwner').checked });
 $('kwOn').onchange = () => {

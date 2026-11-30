@@ -180,17 +180,26 @@ final class Enroll {
         }
         // Máy chưa nghe ra đúng cụm vẫn lưu mẫu giọng (để so ở bước 2), chỉ nhắc nói rõ hơn ở lần sau.
         String warn = "";
-        if (conf < 0) { conf = 0f; warn = " Lần này mô hình chưa nghe rõ cụm từ, lần sau nói rõ và liền hơn."; }
+        if (conf < 0.15f) {
+            done(false, "Mẫu không đạt: máy chưa nghe ra rõ «" + phrase + "» (điểm " + Math.round(Math.max(conf, 0) * 100)
+                    + "%). Nói rõ từng tiếng, liền một hơi, ở chỗ yên rồi thử lại.");
+            return;
+        }
         // Mức 2: đặc trưng giọng của lần nói này
         float[][] feat = Mfcc.compute(all, span[0], sLen);
         KwModel.Set before = KwModel.get(c, k);
         boolean same = KeywordService.kw(before.phrase).equals(KeywordService.kw(phrase));
         if (same && before.size() >= MIN_CHECK) {
             float sim = before.similarity(feat);
-            if (sim < 0.15f) {
+            if (sim < 0.3f) {
                 done(false, "Lần này khác hẳn các lần trước (giống " + Math.round(sim * 100) + "%). Nói lại đúng cụm và cùng cách nói.");
                 return;
             }
+        }
+                KwModel.Owner ow0 = KwModel.owner(c);
+        if (ow0 != null && spkVec != null && KwModel.cos(spkVec, ow0.center) < 0.35f) {
+            done(false, "Mẫu không đạt: giọng lần này khác hẳn các lần trước (có người khác nói, hoặc tiếng ồn lớn). Thử lại.");
+            return;
         }
         KwModel.Set s = KwModel.add(c, k, phrase, feat, conf, spkVec);
         KwModel.Owner ow = KwModel.owner(c);
