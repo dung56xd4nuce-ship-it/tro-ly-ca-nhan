@@ -46,6 +46,15 @@
   #big.off{background:#3a3f4a}
   #big.connecting{background:#5a6170}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(47,191,113,.5)}70%{box-shadow:0 0 0 22px rgba(47,191,113,0)}100%{box-shadow:0 0 0 0 rgba(47,191,113,0)}}
+  .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;max-width:560px;flex:none}
+  .tools .btn{padding:8px 12px;font-size:14px}
+  #cam{position:fixed;inset:0;z-index:30;background:#000;display:none;flex-direction:column}
+  #cam.on{display:flex}
+  #camV{flex:1;min-height:0;width:100%;object-fit:cover;background:#000}
+  #camHint{position:absolute;top:12px;left:12px;right:12px;text-align:center;font-size:15px;color:#fff;background:rgba(0,0,0,.55);border-radius:10px;padding:8px}
+  .cambar{display:flex;gap:8px;padding:12px;background:#000}
+  .cambar .btn{flex:1;font-size:16px}
+  .cambar #camFlip{flex:none;width:56px}
   .ask{display:flex;gap:8px;width:100%;max-width:560px;flex:none}
   .ask input{flex:1;min-width:0}
   .ask button{flex:none;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:15px}
@@ -137,7 +146,12 @@
     <div id="cards"></div>
   </div>
   <button id="big" class="off" aria-label="Bắt đầu hoặc dừng nói chuyện">Nói</button>
-  <button class="btn" id="hiTog" style="flex:none;padding:8px 14px;font-size:14px"></button>
+  <div class="tools">
+    <button class="btn" id="camBtn">📷 Camera</button>
+    <button class="btn" id="fileBtn">📎 Ảnh / Tài liệu</button>
+    <button class="btn" id="hiTog"></button>
+  </div>
+  <input type="file" id="fileIn" accept="image/*,application/pdf,text/plain,.txt,.docx" hidden>
   <form class="ask" id="askForm">
     <input id="askText" placeholder="Hoặc gõ câu hỏi…" autocomplete="off">
     <button type="submit">Gửi</button>
@@ -307,6 +321,16 @@
   <button data-v="vSet">Cài đặt</button>
 </nav>
 
+<div id="cam" role="dialog" aria-modal="true">
+  <video id="camV" autoplay playsinline muted></video>
+  <div id="camHint">Trợ lý đang nhìn qua camera. Cứ hỏi bằng giọng nói.</div>
+  <div class="cambar">
+    <button class="btn" id="camFlip">🔄</button>
+    <button class="btn primary" id="camAsk">📸 Hỏi về hình này</button>
+    <button class="btn danger" id="camClose">✕ Đóng</button>
+  </div>
+</div>
+
 <div id="detail" role="dialog" aria-modal="true">
   <div class="gbar"><h2 id="dTitle"></h2><button class="btn" id="dClose">Đóng</button></div>
   <div class="body" id="dBody"></div>
@@ -371,6 +395,8 @@ const mock = (() => {
         { ts: Date.now() - 300000, key: 'wake', heard: 'hey trợ lý', ok: true, detail: 'giống giọng mẫu 63% (cần 40%), điểm mô hình 41%, giọng chủ máy 71% ✓' }];
       case 'kw.log.clear': return { ok: true };
       case 'dict.auto': return { words: ['Trần Thanh Sang', 'Lê Xuân Tĩnh'] };
+      case 'doc.save': st.recs.unshift({ id: ++st.nid, kind: 'doc', ts: Date.now(), dur: 0, contact: '', title: 'Tài liệu: ' + a.name, summary: a.summary, status: 'done', err: '' }); return { ok: true };
+      case 'docx.text': return { text: 'Hợp đồng thi công số 12/2026' };
       case 'web.save': st.recs.unshift({ id: ++st.nid, kind: 'web', ts: Date.now(), dur: 0, contact: '', title: 'Tra cứu: ' + a.q, summary: a.text, status: 'done', err: '' }); return { ok: true };
       case 'audio.save': return { ok: true, name: 'TroLy-giong-test.wav' };
       case 'pause.get': return { paused: !!st.paused, secure: false, a11y: !st.paused, a11yWasOn: true };
@@ -406,7 +432,7 @@ function B(method, args){
 }
 
 let cfg = B('config.get');
-if (!native) window.__tool = fc => handleTool(fc);
+if (!native) window.__tool = fc => handleToolAsync(fc);
 if (!native) window.__t = { mk: () => (session = new Session('')), cfg: o => Object.assign(cfg, o), setTr: f => { transcribeAccurate = f; } };
 
 // ---------- định dạng ----------
@@ -424,7 +450,7 @@ function fmtDue(due){
 }
 function fmtDur(s){ return s >= 60 ? Math.floor(s / 60) + ' phút ' + (s % 60 ? (s % 60) + ' giây' : '') : s + ' giây'; }
 const KIND = { task: 'Việc cần làm', appointment: 'Lịch hẹn', commitment: 'Người khác hứa', info: 'Thông tin' };
-const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày', web: 'Tra cứu' };
+const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày', web: 'Tra cứu', doc: 'Tài liệu' };
 function fmtAt(ms){
   const d = new Date(ms);
   return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
@@ -511,6 +537,7 @@ QUY TẮC:
    Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
 6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết hoặc đang báo KẾT QUẢ TRA CỨU (khi đó đọc đầy đủ phần anh quan tâm). Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
+6a. HÌNH ẢNH, TÀI LIỆU: khi ${who} mở camera hoặc gửi ảnh, bạn NHÌN THẤY hình và trả lời dựa trên hình. Với hiện trường xây dựng: nêu điều quan sát được, đánh giá sơ bộ, và khuyên kiểm tra chuyên môn khi liên quan an toàn kết cấu. Khi ${who} hỏi chi tiết trong tài liệu vừa gửi, gọi hoi_tai_lieu (chạy ngầm như tra cứu).
 6b. THÔNG TIN BÊN NGOÀI: bạn KẾT NỐI ĐƯỢC Internet qua công cụ tra_cuu_web. Khi ${who} hỏi điều cần thông tin bên ngoài hoặc mới (tin tức, thời tiết, giá vật liệu, tỷ giá, luật, nghị định, thông tư, quy chuẩn, địa chỉ, giờ mở cửa, sự kiện…), gọi tra_cuu_web (ghi rõ quan_tam là điều anh muốn biết). Việc tra chạy ngầm: nói ngắn rằng em đang tra rồi tiếp tục trò chuyện; khi nhận được tin nhắn "KẾT QUẢ TRA CỨU" thì chủ động báo lại đầy đủ. Không trả lời những điều này từ trí nhớ, không bao giờ nói là không có Internet. Thông tin riêng của ${who} thì vẫn tìm trong sổ (tim_kiem).
 7a. GHI ÂM: khi ${who} nói "${cfg.kwStart || 'trợ lý ghi âm'}" hoặc nhờ ghi âm (cuộc họp, buổi làm việc…), gọi ghi_am NGAY LẬP TỨC và TUYỆT ĐỐI KHÔNG NÓI GÌ, không xác nhận, không chào.
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
@@ -562,6 +589,8 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: {
       cau_hoi: S('Câu hỏi đầy đủ ý, có địa điểm và thời gian nếu liên quan'),
       quan_tam: S('Điều cụ thể anh muốn biết từ kết quả, ví dụ "giá thép phi 16 ở Hà Nam", "điều khoản về nghiệm thu"') }, required: ['cau_hoi'] } },
+  { name: 'hoi_tai_lieu', description: 'Hỏi chi tiết về tài liệu anh vừa gửi (điều khoản, số liệu, trang cụ thể…). Chạy ngầm, kết quả gửi tới sau.',
+    parameters: { type: 'OBJECT', properties: { cau_hoi: S('Câu hỏi về tài liệu') }, required: ['cau_hoi'] } },
   { name: 'ghi_am', description: 'Bắt đầu ghi âm lặng lẽ (cuộc họp, trao đổi). Hội thoại sẽ đóng, màn hình tắt; anh nói từ khóa dừng để kết thúc ghi.',
     parameters: { type: 'OBJECT', properties: {} } },
   { name: 'tim_danh_ba', description: 'Tìm người trong danh bạ điện thoại theo tên, trả về tên và số.',
@@ -610,6 +639,7 @@ async function webSearch(q, focus){
 }
 let webSeq = 0;
 async function handleToolAsync(fc){
+  if (fc.name === 'hoi_tai_lieu') return askDoc(String((fc.args || {}).cau_hoi || ''));
   if (fc.name !== 'tra_cuu_web') return handleTool(fc);
   const q = String((fc.args || {}).cau_hoi || '').trim();
   const focus = String((fc.args || {}).quan_tam || '').trim();
@@ -829,6 +859,179 @@ async function transcribeAccurate(i16){
   throw new Error(lastErr || 'Không chép lời được');
 }
 
+// ---------- ảnh, camera, tài liệu ----------
+function waitReady(timeout){
+  return new Promise(res => {
+    const t0 = Date.now();
+    const tick = () => {
+      if (session && session.ready) return res(session);
+      if (Date.now() - t0 > (timeout || 15000)) return res(null);
+      setTimeout(tick, 200);
+    };
+    tick();
+  });
+}
+async function ensureSession(firstText){
+  if (session && session.ready) return session;
+  if (!session) await startSession(firstText);
+  return waitReady();
+}
+function imgToJpegB64(src, max){
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, (max || 1280) / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+    };
+    img.onerror = () => rej(new Error('Không mở được ảnh'));
+    img.src = src;
+  });
+}
+function readFile(f, how){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result); r.onerror = () => rej(new Error('Không đọc được file'));
+    if (how === 'url') r.readAsDataURL(f); else if (how === 'text') r.readAsText(f); else r.readAsArrayBuffer(f);
+  });
+}
+/** Gọi mô hình Gemini thường (không phải Live) với nội dung bất kỳ, trả về chữ. */
+async function gemText(parts, timeoutMs){
+  const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2 } });
+  const models = [cfg.textModel || 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+  let lastErr = '';
+  for (const m of [...new Set(models)]){
+    try {
+      const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeoutMs || 90000);
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key }, body, signal: ctrl.signal });
+      clearTimeout(tm);
+      if (r.status === 404){ lastErr = 'Không có mô hình ' + m; continue; }
+      const j = await r.json();
+      if (!r.ok) throw new Error((j.error && j.error.message) || ('lỗi ' + r.status));
+      return (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.filter(p => !p.thought).map(p => p.text || '').join('').trim();
+    } catch (e) { lastErr = e.name === 'AbortError' ? 'Quá lâu' : String(e.message || e); }
+  }
+  throw new Error(lastErr || 'Không gọi được Gemini');
+}
+async function sendPhoto(b64){
+  addCard('🖼 Ảnh anh gửi', ['Trợ lý đang xem…']);
+  const s = await ensureSession('Anh vừa gửi một ảnh. Xem ảnh, nói ngắn 2-3 điều quan trọng nhất trong ảnh rồi hỏi anh cần gì.');
+  if (!s){ $('substatus').textContent = 'Chưa kết nối được trợ lý.'; return; }
+  s.sendImage(b64);
+  setTimeout(() => s.sendTextNow('Anh vừa gửi một ảnh (hình ở trên). Xem kỹ và trả lời: nếu trước đó anh đã hỏi gì về ảnh thì trả lời câu đó, nếu chưa thì nói ngắn 2-3 điều quan trọng nhất rồi hỏi anh cần gì.'), 400);
+}
+// tài liệu đang mở để hỏi tiếp
+let currentDoc = null;
+async function openDoc(f){
+  const name = f.name || 'tài liệu';
+  const lower = name.toLowerCase();
+  let parts;
+  if (f.type === 'application/pdf' || lower.endsWith('.pdf')){
+    if (f.size > 18 * 1024 * 1024) throw new Error('File PDF lớn hơn 18 MB, chưa đọc được');
+    const url = await readFile(f, 'url');
+    parts = [{ inlineData: { mimeType: 'application/pdf', data: String(url).split(',')[1] } }];
+  } else if (lower.endsWith('.docx')){
+    const url = await readFile(f, 'url');
+    const r = B('docx.text', { b64: String(url).split(',')[1] }) || {};
+    if (r.error || !r.text) throw new Error(r.error || 'File Word trống');
+    parts = [{ text: 'NỘI DUNG FILE WORD "' + name + '":\n' + r.text.slice(0, 200000) }];
+  } else {
+    const t = await readFile(f, 'text');
+    parts = [{ text: 'NỘI DUNG FILE "' + name + '":\n' + String(t).slice(0, 200000) }];
+  }
+  currentDoc = { name, parts };
+  $('substatus').textContent = '📄 Đang đọc "' + name + '"…';
+  const summary = await gemText(parts.concat([{ text: 'Đọc tài liệu trên và tóm tắt bằng tiếng Việt cho ' + (cfg.name || 'anh') + ' (giám sát dự án xây dựng): '
+    + 'loại tài liệu, các bên liên quan, nội dung chính, số liệu, mốc thời gian, việc phải làm hoặc nghĩa vụ, điểm cần lưu ý/bất thường. '
+    + 'Viết thành các dòng ngắn, tối đa khoảng 350 từ, không dùng bảng hay ký hiệu định dạng.' }]));
+  $('substatus').textContent = '';
+  const lines = summary.split(/\n+/).map(x => x.replace(/^[*\-•#\s]+/, '').trim()).filter(Boolean);
+  addCard('📄 ' + name, lines.slice(0, 16));
+  B('doc.save', { name, summary });
+  const s = await ensureSession('Anh vừa gửi một tài liệu. Chờ nội dung tóm tắt được gửi tới rồi báo lại cho anh.');
+  if (s) s.deliver('TÀI LIỆU ANH VỪA GỬI "' + name + '" — bản tóm tắt:\n' + summary
+    + '\n\nHãy báo ngắn cho anh 3-5 ý quan trọng nhất (bản đầy đủ đã hiện trên màn hình) rồi hỏi anh cần xem gì thêm. Khi anh hỏi chi tiết trong tài liệu, gọi hoi_tai_lieu.');
+}
+async function askDoc(q){
+  if (!currentDoc) return { loi: 'Chưa có tài liệu nào đang mở. Anh bấm "Ảnh / Tài liệu" để gửi.' };
+  if (!q) return { loi: 'Thiếu câu hỏi.' };
+  const sess = session, doc = currentDoc;
+  if (sess) sess.pending = (sess.pending || 0) + 1;
+  (async () => {
+    let ans = '', err = '';
+    try {
+      ans = await gemText(doc.parts.concat([{ text: 'Dựa vào tài liệu trên, trả lời bằng tiếng Việt câu hỏi: ' + q
+        + '\nTrích đúng số liệu, điều khoản, trang nếu có. Không có trong tài liệu thì nói rõ là không thấy. Không dùng bảng hay ký hiệu định dạng.' }]));
+    } catch (e) { err = e.message; }
+    if (sess) sess.pending--;
+    if (ans) addCard('📄 ' + q.slice(0, 60), ans.split(/\n+/).map(x => x.replace(/^[*\-•#\s]+/, '').trim()).filter(Boolean).slice(0, 14));
+    if (session && session === sess && !session.closed){
+      sess.deliver(ans ? 'TRẢ LỜI TỪ TÀI LIỆU "' + doc.name + '" cho câu "' + q + '":\n' + ans + '\n\nBáo lại cho anh đầy đủ, giữ nguyên số liệu.'
+        : 'Không đọc được tài liệu để trả lời "' + q + '" (' + err + '). Báo ngắn cho anh.');
+    }
+  })();
+  return { dang_doc_ngam: true, ghi_chu: 'Nói ngắn "Dạ, em xem trong tài liệu" rồi chờ; kết quả sẽ gửi tới sau.' };
+}
+// ---- camera trực tiếp
+let camStream = null, camTimer = 0, camFacing = 'environment';
+function camFrame(max){
+  const v = $('camV');
+  if (!v.videoWidth) return null;
+  const k = Math.min(1, (max || 768) / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.75).split(',')[1];
+}
+async function openCam(){
+  if (pocket()) return;
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+  } catch (e) {
+    $('substatus').textContent = 'Chưa mở được camera: ' + (e.name === 'NotAllowedError' ? 'anh cho phép quyền Camera rồi thử lại.' : e.message);
+    return;
+  }
+  $('camV').srcObject = camStream;
+  $('cam').classList.add('on');
+  $('camHint').textContent = 'Đang kết nối trợ lý…';
+  const s = await ensureSession('Anh đang mở camera để hỏi về thứ đang thấy. Chỉ nói ngắn "Dạ, anh muốn hỏi gì về hình này ạ?"');
+  if (!camStream) return;
+  $('camHint').textContent = s ? 'Trợ lý đang nhìn qua camera. Cứ hỏi bằng giọng nói.' : 'Chưa kết nối được trợ lý.';
+  clearInterval(camTimer);
+  camTimer = setInterval(() => { // gửi 1 khung hình mỗi giây
+    if (session && session.ready && camStream){ const f = camFrame(768); if (f) session.sendImage(f); }
+  }, 1000);
+}
+function closeCam(){
+  clearInterval(camTimer); camTimer = 0;
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null;
+  $('camV').srcObject = null;
+  $('cam').classList.remove('on');
+}
+$('camBtn').onclick = openCam;
+$('camClose').onclick = closeCam;
+$('camFlip').onclick = async () => { camFacing = camFacing === 'environment' ? 'user' : 'environment'; closeCam(); openCam(); };
+$('camAsk').onclick = () => {
+  const f = camFrame(1280);
+  if (!f || !session || !session.ready) return;
+  session.sendImage(f);
+  setTimeout(() => session && session.sendTextNow('Xem kỹ khung hình camera vừa chụp. Nếu anh vừa hỏi gì thì trả lời câu đó; nếu chưa, nói ngắn điều quan trọng nhất anh cần biết.'), 300);
+  vibrate(20);
+};
+$('fileBtn').onclick = () => { $('fileIn').value = ''; $('fileIn').click(); };
+$('fileIn').onchange = async () => {
+  const f = $('fileIn').files && $('fileIn').files[0];
+  if (!f) return;
+  cfg = B('config.get');
+  if (!cfg.key){ show('vSet'); return; }
+  try {
+    if ((f.type || '').startsWith('image/')) await sendPhoto(await imgToJpegB64(await readFile(f, 'url'), 1280));
+    else await openDoc(f);
+  } catch (e) { $('substatus').textContent = 'Lỗi: ' + e.message; }
+};
+
 // ---------- buổi nói chuyện ----------
 let session = null;
 
@@ -888,6 +1091,20 @@ class Session {
     } catch (e) {
       if (!this.closed) setState('listen', 'Đang nghe', 'Không chép lời được: ' + e.message);
     }
+  }
+  /** Gửi một hình (JPEG base64) cho trợ lý xem. */
+  sendImage(b64){
+    if (!this.ready || !this.ws || this.ws.readyState !== 1) return false;
+    this.ws.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } }));
+    this.lastAct = Date.now();
+    return true;
+  }
+  sendTextNow(t){
+    if (!this.ready || !this.ws || this.ws.readyState !== 1) return false;
+    this.ignoreTurn = false;
+    this.ws.send(JSON.stringify({ realtimeInput: { text: t } }));
+    this.lastAct = Date.now();
+    return true;
   }
   /** Chờ lúc không ai đang nói rồi mới gửi kết quả tra cứu cho trợ lý báo lại. */
   deliver(text){
@@ -1063,6 +1280,7 @@ class Session {
     this.sources.clear();
     try { this.inCtx && this.inCtx.close(); this.outCtx && this.outCtx.close(); } catch {}
     try { this.screenLock && this.screenLock.release(); } catch {}
+    if (camStream) closeCam();
     clearInterval(this.idleTimer);
     B('live', { on: false });
     if (this.wake && !reason) B('wake.done');
@@ -1584,6 +1802,7 @@ window.onWake = () => {
   if (!session) startSession('Anh vừa gọi em bằng từ khóa. Chỉ đáp ngắn đúng một chữ "Dạ" rồi im lặng chờ anh nói, không chào hỏi thêm.', true);
 };
 window.onAndroidBack = () => {
+  if ($('cam').classList.contains('on')){ closeCam(); return true; }
   if ($('detail').classList.contains('on')){ closeDetail(); return true; }
   if (!$('vTalk').classList.contains('on')){ show('vTalk'); return true; }
   return false;

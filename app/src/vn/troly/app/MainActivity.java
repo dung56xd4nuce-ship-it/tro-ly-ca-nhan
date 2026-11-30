@@ -37,7 +37,8 @@ import java.util.List;
 public class MainActivity extends Activity {
     static final String DEF_STYLE = "Giọng nữ miền Bắc (Hà Nội), trẻ trung, dễ thương, ngọt ngào; nói nhẹ nhàng, tươi vui, nhịp vừa phải, phát âm chuẩn Hà Nội.";
     private static final String ORIGIN = "https://troly.localapp/";
-    private static final int REQ_WEB_MIC = 7, REQ_PERMS = 8;
+    private static final int REQ_WEB_MIC = 7, REQ_PERMS = 8, REQ_FILE = 9;
+    private ValueCallback<Uri[]> fileCb;
 
     /** true khi đang nói chuyện với trợ lý, để dịch vụ ghi cuộc gọi không ghi nhầm buổi nói chuyện này. */
     static volatile boolean live;
@@ -158,17 +159,39 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                        } else {
-                            pending = request;
-                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_WEB_MIC);
+                runOnUiThread(() -> {
+                    List<String> wantRes = new ArrayList<>(), needPerm = new ArrayList<>();
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                            wantRes.add(r);
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) needPerm.add(Manifest.permission.RECORD_AUDIO);
+                        } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                            wantRes.add(r);
+                            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) needPerm.add(Manifest.permission.CAMERA);
                         }
                     }
+                    if (wantRes.isEmpty()) { request.deny(); return; }
+                    if (needPerm.isEmpty()) { request.grant(wantRes.toArray(new String[0])); return; }
+                    pending = request;
+                    requestPermissions(needPerm.toArray(new String[0]), REQ_WEB_MIC);
                 });
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent i = params.createIntent();
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf", "text/plain",
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+                    i.setType("*/*");
+                    startActivityForResult(i, REQ_FILE);
+                } catch (Exception e) {
+                    fileCb = null;
+                    return false;
+                }
+                return true;
             }
         });
 
@@ -238,13 +261,23 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_WEB_MIC && pending != null) {
             PermissionRequest request = pending;
             pending = null;
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-            } else {
-                request.deny();
+            List<String> ok = new ArrayList<>();
+            for (String r : request.getResources()) {
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ok.add(r);
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ok.add(r);
             }
+            if (ok.isEmpty()) request.deny(); else request.grant(ok.toArray(new String[0]));
         }
         notifyJs("perms");
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE && fileCb != null) {
+            fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            fileCb = null;
+        }
     }
 
     @Override
@@ -588,6 +621,35 @@ public class MainActivity extends Activity {
                 db.addRecord("web", System.currentTimeMillis(), 0, "", "Tra cứu: " + (q.length() > 70 ? q.substring(0, 70) + "…" : q),
                         sum.toString(), "", "done", "");
                 Notif.show(this, Notif.ID_SAVED, "Đã có kết quả tra cứu", q, false);
+                notifyJs("records");
+                return "{\"ok\":true}";
+            }
+            case "docx.text": {
+                // Lấy chữ từ file Word (.docx): đọc word/document.xml trong file nén.
+                byte[] b = android.util.Base64.decode(a.optString("b64"), android.util.Base64.DEFAULT);
+                java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(b));
+                String xml = null;
+                java.util.zip.ZipEntry en;
+                while ((en = z.getNextEntry()) != null) {
+                    if ("word/document.xml".equals(en.getName())) {
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = z.read(buf)) > 0) bo.write(buf, 0, n);
+                        xml = bo.toString("UTF-8");
+                        break;
+                    }
+                }
+                z.close();
+                if (xml == null) return "{\"error\":\"Không đọc được file Word\"}";
+                String t = xml.replaceAll("</w:p>", "\n").replaceAll("<w:tab/>", "\t").replaceAll("<w:br/>", "\n")
+                        .replaceAll("<[^>]+>", "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                        .replace("&quot;", "\"").replace("&apos;", "'").replaceAll("\n{3,}", "\n\n").trim();
+                return new JSONObject().put("text", t);
+            }
+            case "doc.save": {
+                db.addRecord("doc", System.currentTimeMillis(), 0, "", "Tài liệu: " + a.optString("name"),
+                        a.optString("summary"), "", "done", "");
                 notifyJs("records");
                 return "{\"ok\":true}";
             }
