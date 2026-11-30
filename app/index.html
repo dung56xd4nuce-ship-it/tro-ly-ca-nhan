@@ -154,6 +154,7 @@
     <button data-k="call">Cuộc gọi</button>
     <button data-k="note">Ghi chú</button>
     <button data-k="daily">Tổng hợp ngày</button>
+    <button data-k="web">Tra cứu</button>
   </div>
   <div id="logList"></div>
 </section>
@@ -370,6 +371,7 @@ const mock = (() => {
         { ts: Date.now() - 300000, key: 'wake', heard: 'hey trợ lý', ok: true, detail: 'giống giọng mẫu 63% (cần 40%), điểm mô hình 41%, giọng chủ máy 71% ✓' }];
       case 'kw.log.clear': return { ok: true };
       case 'dict.auto': return { words: ['Trần Thanh Sang', 'Lê Xuân Tĩnh'] };
+      case 'web.save': st.recs.unshift({ id: ++st.nid, kind: 'web', ts: Date.now(), dur: 0, contact: '', title: 'Tra cứu: ' + a.q, summary: a.text, status: 'done', err: '' }); return { ok: true };
       case 'audio.save': return { ok: true, name: 'TroLy-giong-test.wav' };
       case 'pause.get': return { paused: !!st.paused, secure: false, a11y: !st.paused, a11yWasOn: true };
       case 'pause.set': st.paused = !!a.on; return { ok: true, needA11y: !a.on };
@@ -405,7 +407,7 @@ function B(method, args){
 
 let cfg = B('config.get');
 if (!native) window.__tool = fc => handleTool(fc);
-if (!native) window.__t = { mk: () => new Session(''), cfg: o => Object.assign(cfg, o), setTr: f => { transcribeAccurate = f; } };
+if (!native) window.__t = { mk: () => (session = new Session('')), cfg: o => Object.assign(cfg, o), setTr: f => { transcribeAccurate = f; } };
 
 // ---------- định dạng ----------
 const p2 = n => String(n).padStart(2, '0');
@@ -422,7 +424,7 @@ function fmtDue(due){
 }
 function fmtDur(s){ return s >= 60 ? Math.floor(s / 60) + ' phút ' + (s % 60 ? (s % 60) + ' giây' : '') : s + ' giây'; }
 const KIND = { task: 'Việc cần làm', appointment: 'Lịch hẹn', commitment: 'Người khác hứa', info: 'Thông tin' };
-const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày' };
+const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày', web: 'Tra cứu' };
 function fmtAt(ms){
   const d = new Date(ms);
   return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
@@ -507,9 +509,9 @@ QUY TẮC:
 5. Khi ${who} báo đã làm xong việc nào, gọi danh_dau_xong với id của việc đó.
 5b. NHẮC VIỆC: app CÓ THỂ tự đổ chuông báo thức, bật màn hình và đọc to lời nhắc đúng giờ, kể cả khi điện thoại khóa màn hình hay đang để túi. Khi ${who} nhờ nhắc, đánh thức, hẹn giờ, hoặc nói tới lịch hẹn có giờ cụ thể: gọi luu_ghi_nho kèm nhac_luc (lịch hẹn thì mặc định nhắc trước 30 phút, trừ khi được dặn khác; việc thì nhắc đúng giờ). Đổi hoặc bỏ nhắc của mục có sẵn thì gọi hen_nhac.
    Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
-6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
+6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết hoặc đang báo KẾT QUẢ TRA CỨU (khi đó đọc đầy đủ phần anh quan tâm). Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
-6b. THÔNG TIN BÊN NGOÀI: bạn KẾT NỐI ĐƯỢC Internet qua công cụ tra_cuu_web. Khi ${who} hỏi điều cần thông tin bên ngoài hoặc mới (tin tức, thời tiết, giá vật liệu, tỷ giá, luật, nghị định, thông tư, quy chuẩn, địa chỉ, giờ mở cửa, sự kiện…), nói ngắn "Dạ, em tra ngay" rồi gọi tra_cuu_web, sau đó tóm tắt và nêu nguồn. Không trả lời những điều này từ trí nhớ, không bao giờ nói là không có Internet. Thông tin riêng của ${who} thì vẫn tìm trong sổ (tim_kiem).
+6b. THÔNG TIN BÊN NGOÀI: bạn KẾT NỐI ĐƯỢC Internet qua công cụ tra_cuu_web. Khi ${who} hỏi điều cần thông tin bên ngoài hoặc mới (tin tức, thời tiết, giá vật liệu, tỷ giá, luật, nghị định, thông tư, quy chuẩn, địa chỉ, giờ mở cửa, sự kiện…), gọi tra_cuu_web (ghi rõ quan_tam là điều anh muốn biết). Việc tra chạy ngầm: nói ngắn rằng em đang tra rồi tiếp tục trò chuyện; khi nhận được tin nhắn "KẾT QUẢ TRA CỨU" thì chủ động báo lại đầy đủ. Không trả lời những điều này từ trí nhớ, không bao giờ nói là không có Internet. Thông tin riêng của ${who} thì vẫn tìm trong sổ (tim_kiem).
 7a. GHI ÂM: khi ${who} nói "${cfg.kwStart || 'trợ lý ghi âm'}" hoặc nhờ ghi âm (cuộc họp, buổi làm việc…), gọi ghi_am NGAY LẬP TỨC và TUYỆT ĐỐI KHÔNG NÓI GÌ, không xác nhận, không chào.
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
@@ -557,7 +559,9 @@ const TOOLS = [{ functionDeclarations: [
       nguoi: S('Tên người gửi hoặc nhóm, bỏ trống để xem tất cả'),
       so_gio: { type: 'INTEGER', description: 'Xem trong bao nhiêu giờ gần đây, mặc định 24' } } } },
   { name: 'tra_cuu_web', description: 'Tra cứu thông tin bên ngoài trên Internet qua Google: tin tức, thời tiết, giá cả, tỷ giá, luật và nghị định, quy chuẩn xây dựng, địa chỉ, giờ mở cửa, kiến thức mới… Trả về câu trả lời kèm nguồn.',
-    parameters: { type: 'OBJECT', properties: { cau_hoi: S('Câu hỏi đầy đủ ý, có địa điểm và thời gian nếu liên quan') }, required: ['cau_hoi'] } },
+    parameters: { type: 'OBJECT', properties: {
+      cau_hoi: S('Câu hỏi đầy đủ ý, có địa điểm và thời gian nếu liên quan'),
+      quan_tam: S('Điều cụ thể anh muốn biết từ kết quả, ví dụ "giá thép phi 16 ở Hà Nam", "điều khoản về nghiệm thu"') }, required: ['cau_hoi'] } },
   { name: 'ghi_am', description: 'Bắt đầu ghi âm lặng lẽ (cuộc họp, trao đổi). Hội thoại sẽ đóng, màn hình tắt; anh nói từ khóa dừng để kết thúc ghi.',
     parameters: { type: 'OBJECT', properties: {} } },
   { name: 'tim_danh_ba', description: 'Tìm người trong danh bạ điện thoại theo tên, trả về tên và số.',
@@ -575,11 +579,13 @@ const TOOLS = [{ functionDeclarations: [
   { name: 'ket_thuc', description: 'Kết thúc buổi nói chuyện sau lời chào.', parameters: { type: 'OBJECT', properties: { ly_do: S('Lý do') } } }
 ]}];
 /** Nhờ mô hình Gemini có bật tra Google tìm câu trả lời (Live không cho dùng chung tra Google với công cụ riêng). */
-async function webSearch(q){
+async function webSearch(q, focus){
   const now = new Date();
   const prompt = 'Hôm nay là ' + now.toLocaleDateString('vi-VN') + ' ' + now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-    + ' (giờ Việt Nam). Tra Google và trả lời bằng tiếng Việt, ngắn gọn (tối đa 6 câu), nêu số liệu, ngày tháng cụ thể; '
-    + 'văn bản pháp luật thì nêu số hiệu và điều khoản; nếu thông tin chưa chắc chắn thì nói rõ. Câu hỏi: ' + q;
+    + ' (giờ Việt Nam). Tra Google và trả lời bằng tiếng Việt cho câu hỏi: ' + q
+    + (focus ? '\nNgười hỏi quan tâm cụ thể: ' + focus + '. Tập trung trả lời đầy đủ phần này trước.' : '')
+    + '\nYêu cầu: đủ ý nhưng không lan man (tối đa khoảng 10 câu), giữ nguyên số liệu, đơn vị, ngày tháng; văn bản pháp luật thì nêu số hiệu, điều, khoản; '
+    + 'nếu nguồn mâu thuẫn hoặc chưa chắc chắn thì nói rõ. Không dùng bảng hay ký hiệu định dạng.';
   const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ googleSearch: {} }] });
   const models = [cfg.textModel || 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
   let lastErr = '';
@@ -602,23 +608,42 @@ async function webSearch(q){
   }
   throw new Error(lastErr || 'Không tra cứu được');
 }
+let webSeq = 0;
 async function handleToolAsync(fc){
   if (fc.name !== 'tra_cuu_web') return handleTool(fc);
   const q = String((fc.args || {}).cau_hoi || '').trim();
+  const focus = String((fc.args || {}).quan_tam || '').trim();
   if (!q) return { loi: 'Thiếu câu hỏi.' };
-  $('substatus').textContent = '🔎 Đang tra cứu: ' + q;
-  try {
-    const r = await webSearch(q);
-    $('substatus').textContent = '';
-    if (!r.text) return { ket_qua: 'Không tìm được thông tin phù hợp.' };
-    const lines = r.text.split(/\n+/).map(x => x.replace(/^[*\-•\s]+/, '').trim()).filter(Boolean).slice(0, 8);
+  const id = ++webSeq;
+  runWebSearch(id, q, focus, session);
+  return { dang_tra_ngam: true, ma: id,
+    ghi_chu: 'Đang tra ngầm. Chỉ nói thật ngắn kiểu "Dạ, em đang tra, có kết quả em báo anh ngay", rồi tiếp tục trò chuyện bình thường. Kết quả sẽ được gửi tới sau.' };
+}
+async function runWebSearch(id, q, focus, sess){
+  if (sess) sess.pending = (sess.pending || 0) + 1;
+  $('substatus').textContent = '🔎 Đang tra ngầm: ' + q;
+  let r, err = '';
+  try { r = await webSearch(q, focus); } catch (e) { err = e.message; }
+  if (sess) sess.pending--;
+  if ($('substatus').textContent.startsWith('🔎')) $('substatus').textContent = '';
+  const title = '🔎 ' + (q.length > 60 ? q.slice(0, 60) + '…' : q);
+  if (r && r.text){
+    const lines = r.text.split(/\n+/).map(x => x.replace(/^[*\-•\s]+/, '').trim()).filter(Boolean).slice(0, 14);
     if (r.sources.length) lines.push('Nguồn: ' + r.sources.join(', '));
-    addCard('🔎 ' + (q.length > 60 ? q.slice(0, 60) + '…' : q), lines);
-    return { ket_qua: r.text, nguon: r.sources, ghi_chu: 'Kết quả đã hiện trên màn hình; chỉ nói tóm tắt 1-3 câu và nhắc tên nguồn chính.' };
-  } catch (e) {
-    $('substatus').textContent = '';
-    return { loi: 'Không tra cứu được: ' + e.message };
+    addCard(title, lines);
   }
+  const live = session && session === sess && !session.closed;
+  if (!live){
+    // Anh đã kết thúc trò chuyện: lưu vào Sổ ghi và báo bằng thông báo.
+    if (r && r.text) B('web.save', { q, text: r.text, sources: r.sources || [] });
+    return;
+  }
+  const msg = r && r.text
+    ? 'KẾT QUẢ TRA CỨU #' + id + ' (câu hỏi: "' + q + '"' + (focus ? '; anh quan tâm: ' + focus : '') + '):\n' + r.text
+      + (r.sources.length ? '\nNguồn: ' + r.sources.join(', ') : '')
+      + '\n\nHãy chủ động báo lại cho anh NGAY BÂY GIỜ: mở đầu "Dạ, em có kết quả tra cứu về …", đọc ĐẦY ĐỦ phần anh quan tâm, giữ nguyên số liệu, không cắt bớt; cuối cùng nêu nguồn chính. Không gọi lại công cụ tra cứu.'
+    : 'Việc tra cứu "' + q + '" không thành công (' + (err || 'không có kết quả') + '). Báo ngắn cho anh biết và hỏi có muốn tra lại không.';
+  sess.deliver(msg);
 }
 const LOAI = { viec: 'task', lich_hen: 'appointment', cam_ket: 'commitment', thong_tin: 'info' };
 const slimItem = i => ({ id: i.id, loai: KIND[i.kind] || i.kind, noi_dung: i.text, nguoi: i.person || undefined, han: i.due || undefined,
@@ -864,6 +889,18 @@ class Session {
       if (!this.closed) setState('listen', 'Đang nghe', 'Không chép lời được: ' + e.message);
     }
   }
+  /** Chờ lúc không ai đang nói rồi mới gửi kết quả tra cứu cho trợ lý báo lại. */
+  deliver(text){
+    const tryIt = () => {
+      if (this.closed) return;
+      const busy = this.sources.size > 0 || this.aiOpen || this.vadOn || this.userOpen;
+      if (busy || !this.ready || !this.ws || this.ws.readyState !== 1){ setTimeout(tryIt, 600); return; }
+      this.lastAct = Date.now();
+      this.ignoreTurn = false;
+      this.ws.send(JSON.stringify({ realtimeInput: { text } }));
+    };
+    tryIt();
+  }
   endSoon(){
     this.ending = true;
     clearTimeout(this.endTimer);
@@ -886,7 +923,7 @@ class Session {
     try { this.screenLock = await navigator.wakeLock.request('screen'); } catch {}
     this.idleTimer = setInterval(() => {
       const idle = Date.now() - this.lastAct;
-      if (!this.closed && this.sources.size === 0 && ((this.wake && idle > 40000) || (document.hidden && idle > 60000))) this.stop();
+      if (!this.closed && this.sources.size === 0 && !this.pending && ((this.wake && idle > 40000) || (document.hidden && idle > 60000))) this.stop();
     }, 3000);
     this.connect();
   }

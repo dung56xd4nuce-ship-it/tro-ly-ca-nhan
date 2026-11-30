@@ -577,6 +577,20 @@ public class MainActivity extends Activity {
                 }
                 return new JSONObject().put("words", new org.json.JSONArray(w));
             }
+            case "web.save": {
+                String q = a.optString("q");
+                StringBuilder sum = new StringBuilder(a.optString("text"));
+                org.json.JSONArray src = a.optJSONArray("sources");
+                if (src != null && src.length() > 0) {
+                    sum.append("\n\nNguồn: ");
+                    for (int i = 0; i < src.length(); i++) sum.append(i > 0 ? ", " : "").append(src.optString(i));
+                }
+                db.addRecord("web", System.currentTimeMillis(), 0, "", "Tra cứu: " + (q.length() > 70 ? q.substring(0, 70) + "…" : q),
+                        sum.toString(), "", "done", "");
+                Notif.show(this, Notif.ID_SAVED, "Đã có kết quả tra cứu", q, false);
+                notifyJs("records");
+                return "{\"ok\":true}";
+            }
             case "kw.log": return KwLog.all(this);
             case "kw.log.clear": KwLog.clear(this); return "{\"ok\":true}";
             case "kw.stopCapture":
