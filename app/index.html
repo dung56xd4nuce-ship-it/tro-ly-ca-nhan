@@ -509,6 +509,7 @@ QUY TẮC:
    Có hai kiểu: nhắc thường (bao_thuc=false) sẽ TỰ IM LẶNG khi máy đang im lặng, để rung, Không làm phiền hoặc đang gọi điện, chỉ hiện thông báo để không làm phiền lúc họp. Báo thức (bao_thuc=true) luôn đổ chuông và đọc to dù máy im lặng: chỉ dùng khi được nhờ đánh thức, hoặc khi ${who} dặn rõ là việc rất quan trọng, phải kêu bằng được. Nếu công cụ báo lỗi hoặc giờ đã qua thì nói thật và hỏi lại giờ. Không bao giờ nói là app không nhắc được.
 6. Mỗi lượt nói tối đa 3 câu, trừ khi được yêu cầu đọc chi tiết. Nếu bị ngắt lời thì dừng và nghe.
 7. Khi ${who} nói "dừng", "thôi", "tạm biệt", chào một câu rồi gọi ket_thuc.
+6b. THÔNG TIN BÊN NGOÀI: bạn KẾT NỐI ĐƯỢC Internet qua công cụ tra_cuu_web. Khi ${who} hỏi điều cần thông tin bên ngoài hoặc mới (tin tức, thời tiết, giá vật liệu, tỷ giá, luật, nghị định, thông tư, quy chuẩn, địa chỉ, giờ mở cửa, sự kiện…), nói ngắn "Dạ, em tra ngay" rồi gọi tra_cuu_web, sau đó tóm tắt và nêu nguồn. Không trả lời những điều này từ trí nhớ, không bao giờ nói là không có Internet. Thông tin riêng của ${who} thì vẫn tìm trong sổ (tim_kiem).
 7a. GHI ÂM: khi ${who} nói "${cfg.kwStart || 'trợ lý ghi âm'}" hoặc nhờ ghi âm (cuộc họp, buổi làm việc…), gọi ghi_am NGAY LẬP TỨC và TUYỆT ĐỐI KHÔNG NÓI GÌ, không xác nhận, không chào.
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
@@ -555,6 +556,8 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: {
       nguoi: S('Tên người gửi hoặc nhóm, bỏ trống để xem tất cả'),
       so_gio: { type: 'INTEGER', description: 'Xem trong bao nhiêu giờ gần đây, mặc định 24' } } } },
+  { name: 'tra_cuu_web', description: 'Tra cứu thông tin bên ngoài trên Internet qua Google: tin tức, thời tiết, giá cả, tỷ giá, luật và nghị định, quy chuẩn xây dựng, địa chỉ, giờ mở cửa, kiến thức mới… Trả về câu trả lời kèm nguồn.',
+    parameters: { type: 'OBJECT', properties: { cau_hoi: S('Câu hỏi đầy đủ ý, có địa điểm và thời gian nếu liên quan') }, required: ['cau_hoi'] } },
   { name: 'ghi_am', description: 'Bắt đầu ghi âm lặng lẽ (cuộc họp, trao đổi). Hội thoại sẽ đóng, màn hình tắt; anh nói từ khóa dừng để kết thúc ghi.',
     parameters: { type: 'OBJECT', properties: {} } },
   { name: 'tim_danh_ba', description: 'Tìm người trong danh bạ điện thoại theo tên, trả về tên và số.',
@@ -571,6 +574,52 @@ const TOOLS = [{ functionDeclarations: [
       dong: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Các dòng nội dung, mỗi dòng một ý' } }, required: ['tieu_de', 'dong'] } },
   { name: 'ket_thuc', description: 'Kết thúc buổi nói chuyện sau lời chào.', parameters: { type: 'OBJECT', properties: { ly_do: S('Lý do') } } }
 ]}];
+/** Nhờ mô hình Gemini có bật tra Google tìm câu trả lời (Live không cho dùng chung tra Google với công cụ riêng). */
+async function webSearch(q){
+  const now = new Date();
+  const prompt = 'Hôm nay là ' + now.toLocaleDateString('vi-VN') + ' ' + now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+    + ' (giờ Việt Nam). Tra Google và trả lời bằng tiếng Việt, ngắn gọn (tối đa 6 câu), nêu số liệu, ngày tháng cụ thể; '
+    + 'văn bản pháp luật thì nêu số hiệu và điều khoản; nếu thông tin chưa chắc chắn thì nói rõ. Câu hỏi: ' + q;
+  const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ googleSearch: {} }] });
+  const models = [cfg.textModel || 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+  let lastErr = '';
+  for (const m of [...new Set(models)]){
+    try {
+      const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 25000);
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key }, body, signal: ctrl.signal });
+      clearTimeout(tm);
+      if (r.status === 404){ lastErr = 'Không có mô hình ' + m; continue; }
+      const j = await r.json();
+      if (!r.ok) throw new Error((j.error && j.error.message) || ('lỗi ' + r.status));
+      const cand = (j.candidates || [])[0] || {};
+      const text = ((cand.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+      const chunks = ((cand.groundingMetadata || {}).groundingChunks || []).map(c => c.web).filter(Boolean);
+      const seen = new Set(), sources = [];
+      chunks.forEach(w => { const t = w.title || w.uri; if (t && !seen.has(t)){ seen.add(t); sources.push(t); } });
+      return { text, sources: sources.slice(0, 4) };
+    } catch (e) { lastErr = e.name === 'AbortError' ? 'Tra cứu quá lâu' : String(e.message || e); }
+  }
+  throw new Error(lastErr || 'Không tra cứu được');
+}
+async function handleToolAsync(fc){
+  if (fc.name !== 'tra_cuu_web') return handleTool(fc);
+  const q = String((fc.args || {}).cau_hoi || '').trim();
+  if (!q) return { loi: 'Thiếu câu hỏi.' };
+  $('substatus').textContent = '🔎 Đang tra cứu: ' + q;
+  try {
+    const r = await webSearch(q);
+    $('substatus').textContent = '';
+    if (!r.text) return { ket_qua: 'Không tìm được thông tin phù hợp.' };
+    const lines = r.text.split(/\n+/).map(x => x.replace(/^[*\-•\s]+/, '').trim()).filter(Boolean).slice(0, 8);
+    if (r.sources.length) lines.push('Nguồn: ' + r.sources.join(', '));
+    addCard('🔎 ' + (q.length > 60 ? q.slice(0, 60) + '…' : q), lines);
+    return { ket_qua: r.text, nguon: r.sources, ghi_chu: 'Kết quả đã hiện trên màn hình; chỉ nói tóm tắt 1-3 câu và nhắc tên nguồn chính.' };
+  } catch (e) {
+    $('substatus').textContent = '';
+    return { loi: 'Không tra cứu được: ' + e.message };
+  }
+}
 const LOAI = { viec: 'task', lich_hen: 'appointment', cam_ket: 'commitment', thong_tin: 'info' };
 const slimItem = i => ({ id: i.id, loai: KIND[i.kind] || i.kind, noi_dung: i.text, nguoi: i.person || undefined, han: i.due || undefined,
   nhac_luc: i.remind_at > 0 ? fmtAt(i.remind_at) : undefined, da_xong: !!i.done, ghi_luc: fmtTs(i.ts), ban_ghi: i.record_id || undefined });
@@ -901,8 +950,10 @@ class Session {
       if (u.resumable && u.newHandle) this.handle = u.newHandle;
     }
     if (msg.toolCall){
-      const responses = (msg.toolCall.functionCalls || []).map(fc => ({ id: fc.id, name: fc.name, response: handleTool(fc) }));
-      this.ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+      const calls = msg.toolCall.functionCalls || [];
+      Promise.all(calls.map(async fc => ({ id: fc.id, name: fc.name, response: await handleToolAsync(fc) }))).then(responses => {
+        if (!this.closed && this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+      });
     }
     const sc = msg.serverContent;
     if (!sc) return;
