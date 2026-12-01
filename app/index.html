@@ -68,6 +68,10 @@
   .btn.primary{background:var(--wait);border-color:var(--wait);font-weight:600;color:#fff}
   .btn.danger{color:#ffb4b6;border-color:#5a2a2c}
   .btn.rec{background:#5a2a2c;border-color:#8a3a3d}
+  #recTog{flex:none;width:100%;max-width:560px;padding:12px;font-size:16px;font-weight:600;text-align:center}
+  #recTog.rec{color:#fff;animation:recp 1.6s ease-in-out infinite}
+  @keyframes recp{50%{background:#7a2f33}}
+  #recBadge{cursor:pointer}
   .bar{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
   .chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px}
   .chips button{flex:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px;color:var(--mute)}
@@ -146,6 +150,7 @@
     <div id="cards"></div>
   </div>
   <button id="big" class="off" aria-label="Bắt đầu hoặc dừng nói chuyện">Nói</button>
+  <button class="btn" id="recTog">🎙 Ghi âm</button>
   <div class="tools">
     <button class="btn" id="camBtn">📷 Camera</button>
     <button class="btn" id="fileBtn">📎 Ảnh / Tài liệu</button>
@@ -1307,7 +1312,9 @@ async function startSession(firstText, wake){
   if ((B('pause.get') || {}).paused){ setState('off', 'Trợ lý đang tạm dừng', 'Vào Cài đặt bật công tắc trên cùng để dùng lại.'); renderPause(); return; }
   cfg = B('config.get'); dictCache = null;
   if (!cfg.key){ show('vSet'); $('key').focus(); return; }
-  if (B('rec.state').active){ setState('off', 'Đang ghi âm', 'Dừng ghi âm trong tab Sổ ghi trước khi nói chuyện.'); return; }
+  const rs = B('rec.state');
+  if (rs.active && rs.kind === 'call'){ setState('off', 'Đang ghi cuộc gọi', 'Chờ cuộc gọi kết thúc rồi nói chuyện.'); return; }
+  if (rs.active){ stopRec(); await new Promise(r => setTimeout(r, 900)); $('substatus').textContent = 'Đã dừng và lưu bản ghi.'; }
   if (!navigator.mediaDevices || !window.AudioWorkletNode){
     setState('off', 'Máy chưa hỗ trợ', 'Cập nhật "Android System WebView" trong CH Play rồi mở lại app.'); return;
   }
@@ -1359,18 +1366,41 @@ function renderRecBtn(){
   nb.classList.toggle('rec', mine);
   nb.textContent = mine ? 'Dừng và lưu ghi chú' : 'Ghi âm ghi chú';
   nb.disabled = st.active && st.kind === 'call';
+  const rt = $('recTog');
+  const sec = st.active && st.since ? Math.max(0, Math.round((Date.now() - st.since) / 1000)) : 0;
+  const mmss = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  rt.classList.toggle('rec', !!st.active);
+  rt.disabled = st.active && st.kind === 'call';
+  rt.textContent = !st.active ? '🎙 Ghi âm' : (st.kind === 'call' ? '● Đang ghi cuộc gọi ' + mmss : '⏹ Dừng và lưu · ' + mmss);
 }
-$('noteBtn').onclick = () => {
+function stopRec(){
   const st = B('rec.state');
-  if (st.active && st.kind === 'kw'){ B('kw.stopCapture'); }
-  else if (st.active && st.kind === 'note'){ B('note.stop'); }
-  else {
-    if (session) session.stop();
-    const r = B('note.start');
-    if (!r.ok) alertLine('Chưa ghi âm được. Kiểm tra quyền Micro trong tab Cài đặt.');
+  if (st.active && st.kind === 'kw') B('kw.stopCapture');
+  else if (st.active && st.kind === 'note') B('note.stop');
+  vibrate([60, 80, 60]);
+}
+function toggleRec(){
+  const st = B('rec.state');
+  if (st.active && st.kind === 'call') return;
+  if (st.active){
+    stopRec();
+    setState('off', 'Đã lưu bản ghi', 'Đang chép lời và phân tích, xem trong tab Sổ ghi.');
+  } else {
+    if (session){ session.muted = true; session.stopPlayback(); session.stop(); }
+    const r = B('note.start') || {};
+    if (!r.ok){ setState('off', 'Chưa ghi âm được', 'Kiểm tra quyền Micro hoặc công tắc tạm dừng.'); return; }
+    vibrate(80);
+    setState('off', '● Đang ghi âm', 'Bấm nút đỏ để dừng và lưu.');
   }
-  setTimeout(() => { renderRecBtn(); renderLog(); }, 300);
+  setTimeout(() => { renderRecBtn(); if ($('vLog').classList.contains('on')) renderLog(); }, 300);
+}
+$('noteBtn').onclick = toggleRec;
+$('recTog').onclick = () => {
+  if (pocket()){ vibrate(15); return; }
+  toggleRec();
 };
+$('recBadge').onclick = () => { if (!pocket()) toggleRec(); };
+setInterval(() => { if (B('rec.state').active || $('recTog').classList.contains('rec')) renderRecBtn(); }, 1000);
 $('dailyBtn').onclick = () => { B('daily.run'); alertLine('Đang tổng hợp, kết quả sẽ hiện trong danh sách sau ít phút.'); };
 function alertLine(t){
   const l = $('logList');
