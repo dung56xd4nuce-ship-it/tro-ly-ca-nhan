@@ -41,4 +41,23 @@ final class Cfg {
         String n = name(c);
         return n.isEmpty() ? "chủ máy" : n;
     }
+
+    /** Các nhóm / cuộc trò chuyện Zalo được chọn để tổng hợp công việc. */
+    static java.util.List<String> zGroups(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(sp(c).getString("zGroups", "[]"));
+            for (int i = 0; i < a.length(); i++) if (!a.optString(i).isEmpty()) out.add(a.optString(i));
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    static void setZGroups(Context c, org.json.JSONArray a) { sp(c).edit().putString("zGroups", a.toString()).apply(); }
+
+    /** Mốc tin cuối đã tổng hợp của từng nhóm. */
+    static org.json.JSONObject zLast(Context c) {
+        try { return new org.json.JSONObject(sp(c).getString("zLast", "{}")); } catch (Exception e) { return new org.json.JSONObject(); }
+    }
+
+    static void setZLast(Context c, org.json.JSONObject o) { sp(c).edit().putString("zLast", o.toString()).apply(); }
 }

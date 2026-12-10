@@ -173,6 +173,7 @@
     <button data-k="call">Cuộc gọi</button>
     <button data-k="note">Ghi chú</button>
     <button data-k="daily">Tổng hợp ngày</button>
+    <button data-k="zalo">Zalo</button>
     <button data-k="web">Tra cứu</button>
   </div>
   <div id="logList"></div>
@@ -295,6 +296,22 @@
   <label for="dailyTime">Giờ tổng hợp</label>
   <input id="dailyTime" type="time">
 
+  <h2 class="sec" id="zSec">Nhóm Zalo tổng hợp công việc</h2>
+  <div class="hint">Chọn các nhóm (hoặc người) trên Zalo để trợ lý đọc tin nhắn và rút ra việc cần làm, lịch hẹn, việc người khác nhận làm. Kết quả lưu vào tab Việc và Sổ ghi (mục Zalo). Các nhóm đã chọn được tổng hợp tự động vào giờ tổng hợp cuối ngày, hoặc bấm "Tổng hợp ngay", hoặc nói với trợ lý "nhóm việc cần làm có gì mới".</div>
+  <input id="zFilter" placeholder="Lọc theo tên nhóm…" autocomplete="off" style="margin-top:8px">
+  <div id="zList"></div>
+  <div class="bar">
+    <button class="btn primary" id="zRun">Tổng hợp ngay</button>
+    <select id="zDays" style="width:auto;flex:none">
+      <option value="0">Tin mới từ lần trước</option>
+      <option value="1">1 ngày qua</option>
+      <option value="3">3 ngày qua</option>
+      <option value="7">7 ngày qua</option>
+    </select>
+  </div>
+  <div class="hint" id="zStatus"></div>
+  <div class="hint"><b>Lưu ý:</b> app đọc tin qua thông báo của Zalo, nên chỉ thấy tin đến <b>sau khi</b> cài bản này, và chỉ khi nhóm <b>không bị tắt thông báo</b> trong Zalo. Nhóm chưa có tin mới sẽ chưa hiện trong danh sách. Muốn nhóm không kêu: trong Zalo vẫn để bật thông báo, rồi vào Cài đặt máy → Ứng dụng → Zalo → Thông báo, chuyển loại "Tin nhắn nhóm" sang Im lặng. Tin anh đọc ngay lúc đang mở nhóm đó trong Zalo có thể không có thông báo nên không được thu.</div>
+
   <h2 class="sec">Nhắc việc</h2>
   <label class="sw"><input type="checkbox" id="autoRemind"> Tự nhắc lịch hẹn rút ra từ cuộc gọi (trước 30 phút)</label>
   <label class="sw"><input type="checkbox" id="remindInSilent"> Nhắc thường vẫn kêu khi máy im lặng</label>
@@ -362,7 +379,7 @@ const mock = (() => {
       { id: 2, record_id: 2, kind: 'commitment', text: 'Anh Sang phát hành bản vẽ móng', person: 'Anh Sang', due: '2026-12-04', done: 0, ts: now - 3600e3 },
       { id: 3, record_id: 0, kind: 'info', text: 'Mã cổng kho vật tư: 2468', person: '', due: '', done: 0, ts: now - 7200e3 }
     ],
-    rec: { active: false, kind: '', since: 0 }, nid: 10
+    rec: { active: false, kind: '', since: 0 }, nid: 10, zsel: {}
   };
   return (m, a) => {
     switch (m) {
@@ -391,6 +408,13 @@ const mock = (() => {
       case 'item.done': { const i = st.items.find(i => i.id === a.id); if (i) i.done = a.done ? 1 : 0; return { ok: true }; }
       case 'item.del': st.items = st.items.filter(i => i.id !== a.id); return { ok: true };
       case 'messages': return [];
+      case 'zalo.chats': return { listener: true, last: {}, chats: [
+        { chat: 'Việc cần làm', n: 23, last: now - 600e3, on: !!st.zsel['Việc cần làm'] },
+        { chat: 'BQLDA Hà Nam - Hiện trường', n: 58, last: now - 3600e3, on: !!st.zsel['BQLDA Hà Nam - Hiện trường'] },
+        { chat: 'Anh Sang', n: 4, last: now - 7200e3, on: !!st.zsel['Anh Sang'] } ] };
+      case 'zalo.groups.set': st.zsel = {}; (a.groups || []).forEach(g => st.zsel[g] = 1); return { ok: true };
+      case 'zalo.summarize': st.zjob = { running: true }; setTimeout(() => { st.zjob = { running: false, finished: Date.now(), n: 12, summary: 'Nhóm báo đổ bê tông sàn LK15 sáng thứ Sáu.', items: [{ kind: 'task', text: 'Nghiệm thu cốt thép sàn LK15 trước 16h thứ Năm', due: '2026-12-11 16:00', group: 'Việc cần làm' }] }; window.onNative && window.onNative('zalo'); }, 1200); return { ok: true };
+      case 'zalo.job': return st.zjob || {};
       case 'rec.state': return st.rec;
       case 'kw.state': return { on: !!st.cfg.hotword, state: st.cfg.hotword ? 'listening' : 'off', detail: st.cfg.hotword ? 'Nói «' + (st.cfg.kwStart || 'trợ lý ghi âm') + '» để bắt đầu ghi âm.' : '', heard: st.cfg.hotword ? 'trợ lý ghi âm' : '' };
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
@@ -455,7 +479,7 @@ function fmtDue(due){
 }
 function fmtDur(s){ return s >= 60 ? Math.floor(s / 60) + ' phút ' + (s % 60 ? (s % 60) + ' giây' : '') : s + ' giây'; }
 const KIND = { task: 'Việc cần làm', appointment: 'Lịch hẹn', commitment: 'Người khác hứa', info: 'Thông tin' };
-const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày', web: 'Tra cứu', doc: 'Tài liệu' };
+const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày', web: 'Tra cứu', doc: 'Tài liệu', zalo: 'Zalo' };
 function fmtAt(ms){
   const d = new Date(ms);
   return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
@@ -545,6 +569,7 @@ QUY TẮC:
 6a. HÌNH ẢNH, TÀI LIỆU: khi ${who} mở camera hoặc gửi ảnh, bạn NHÌN THẤY hình và trả lời dựa trên hình. Với hiện trường xây dựng: nêu điều quan sát được, đánh giá sơ bộ, và khuyên kiểm tra chuyên môn khi liên quan an toàn kết cấu. Khi ${who} hỏi chi tiết trong tài liệu vừa gửi, gọi hoi_tai_lieu (chạy ngầm như tra cứu).
 6b. THÔNG TIN BÊN NGOÀI: bạn KẾT NỐI ĐƯỢC Internet qua công cụ tra_cuu_web. Khi ${who} hỏi điều cần thông tin bên ngoài hoặc mới (tin tức, thời tiết, giá vật liệu, tỷ giá, luật, nghị định, thông tư, quy chuẩn, địa chỉ, giờ mở cửa, sự kiện…), gọi tra_cuu_web (ghi rõ quan_tam là điều anh muốn biết). Việc tra chạy ngầm: nói ngắn rằng em đang tra rồi tiếp tục trò chuyện; khi nhận được tin nhắn "KẾT QUẢ TRA CỨU" thì chủ động báo lại đầy đủ. Không trả lời những điều này từ trí nhớ, không bao giờ nói là không có Internet. Thông tin riêng của ${who} thì vẫn tìm trong sổ (tim_kiem).
 7a. GHI ÂM: khi ${who} nói "${cfg.kwStart || 'trợ lý ghi âm'}" hoặc nhờ ghi âm (cuộc họp, buổi làm việc…), gọi ghi_am NGAY LẬP TỨC và TUYỆT ĐỐI KHÔNG NÓI GÌ, không xác nhận, không chào.
+7c. NHÓM ZALO: khi ${who} hỏi nhóm Zalo có gì mới, có việc gì, hoặc nhờ tổng hợp việc trên Zalo, gọi tong_hop_zalo (ghi tên nhóm nếu anh nêu). Muốn xem nguyên văn vài tin gần đây của một nhóm thì dùng tin_nhan với tên nhóm.
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
 
@@ -588,8 +613,12 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: { id: { type: 'INTEGER' } }, required: ['id'] } },
   { name: 'tin_nhan', description: 'Xem tin nhắn đến gần đây (Zalo, Messenger, SMS, email), có thể lọc theo người gửi.',
     parameters: { type: 'OBJECT', properties: {
-      nguoi: S('Tên người gửi hoặc nhóm, bỏ trống để xem tất cả'),
+      nguoi: S('Tên người gửi hoặc tên nhóm, bỏ trống để xem tất cả'),
       so_gio: { type: 'INTEGER', description: 'Xem trong bao nhiêu giờ gần đây, mặc định 24' } } } },
+  { name: 'tong_hop_zalo', description: 'Đọc tin nhắn trong các nhóm Zalo công việc (các nhóm anh đã chọn, hoặc nhóm được nêu tên) rồi rút ra việc cần làm, lịch hẹn, việc người khác nhận làm, và lưu vào danh sách Việc. Chạy ngầm, kết quả gửi tới sau.',
+    parameters: { type: 'OBJECT', properties: {
+      nhom: S('Tên nhóm Zalo nếu anh nêu (ví dụ "việc cần làm"), bỏ trống = các nhóm đã chọn'),
+      so_ngay: { type: 'INTEGER', description: 'Đọc lại bao nhiêu ngày gần đây; bỏ trống = chỉ tin mới từ lần tổng hợp trước' } } } },
   { name: 'tra_cuu_web', description: 'Tra cứu thông tin bên ngoài trên Internet qua Google: tin tức, thời tiết, giá cả, tỷ giá, luật và nghị định, quy chuẩn xây dựng, địa chỉ, giờ mở cửa, kiến thức mới… Trả về câu trả lời kèm nguồn.',
     parameters: { type: 'OBJECT', properties: {
       cau_hoi: S('Câu hỏi đầy đủ ý, có địa điểm và thời gian nếu liên quan'),
@@ -735,8 +764,9 @@ function handleTool(fc){
       case 'tin_nhan': {
         const r = B('messages', { person: String(a.nguoi || ''), hours: Number(a.so_gio) || 24, limit: 40 });
         if (!r || !r.length) return { ket_qua: 'Không có tin nhắn nào được ghi nhận trong khoảng này.' };
-        return { tin_nhan: r.map(m => ({ luc: fmtTs(m.ts), ung_dung: m.app, nguoi_gui: m.sender, noi_dung: String(m.text).slice(0, 400) })) };
+        return { tin_nhan: r.map(m => ({ luc: fmtTs(m.ts), ung_dung: m.app, nhom: m.chat && m.chat !== m.sender ? m.chat : undefined, nguoi_gui: m.sender, noi_dung: String(m.text).slice(0, 400) })) };
       }
+      case 'tong_hop_zalo': return zaloTool(a);
       case 'ghi_am': startRecording(); return { ok: true };
       case 'tim_danh_ba': {
         const r = B('contacts.find', { q: String(a.ten || '') }) || {};
@@ -1557,6 +1587,7 @@ function renderSettings(){
   $('voiceStyle').value = cfg.voiceStyle || DEF_STYLE;
   renderPause();
   renderPerms();
+  renderZalo();
   $('key').value = cfg.key || ''; $('name').value = cfg.name || '';
   $('liveModel').value = cfg.liveModel || ''; $('textModel').value = cfg.textModel || '';
   $('silence').value = cfg.silence || 1300;
@@ -1813,6 +1844,88 @@ $('wipe').onclick = () => {
   B('wipe'); w.dataset.armed = ''; w.textContent = 'Đã xóa';
 };
 
+// ---------- nhóm Zalo ----------
+let zData = null;
+function renderZalo(){
+  zData = B('zalo.chats') || { chats: [] };
+  const box = $('zList'); box.textContent = '';
+  const f = kwNorm($('zFilter').value).trim();
+  const list = (zData.chats || []).filter(c => !f || c.on || kwNorm(c.chat).includes(' ' + f));
+  $('zFilter').hidden = (zData.chats || []).length < 8;
+  if (!list.length){
+    box.appendChild(el('div', 'hint', zData.listener === false
+      ? 'Chưa bật quyền đọc thông báo. Bật ở mục Quyền phía trên rồi chờ có tin Zalo mới.'
+      : 'Chưa thu được tin Zalo nào. Khi các nhóm có tin mới, tên nhóm sẽ hiện ở đây để anh chọn.'));
+  }
+  list.forEach(c => {
+    const l = el('label', 'sw');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!c.on;
+    cb.onchange = () => {
+      c.on = cb.checked;
+      B('zalo.groups.set', { groups: (zData.chats || []).filter(x => x.on).map(x => x.chat) });
+      renderZStatus();
+    };
+    l.appendChild(cb);
+    const t = el('span', '', c.chat);
+    const m = el('span', '', c.n ? '  · ' + c.n + ' tin, mới nhất ' + fmtTs(c.last) : '  · chưa có tin mới');
+    m.style.color = 'var(--mute)'; m.style.fontSize = '13px';
+    t.appendChild(m); l.appendChild(t);
+    box.appendChild(l);
+  });
+  renderZStatus();
+}
+function renderZStatus(){
+  const j = B('zalo.job') || {};
+  const sel = ((zData && zData.chats) || []).filter(x => x.on).length;
+  let t = sel ? 'Đã chọn ' + sel + ' nhóm.' : 'Chưa chọn nhóm nào.';
+  if (j.running) t = '⏳ Đang đọc tin nhắn và tổng hợp…';
+  else if (j.err) t += ' Lần trước lỗi: ' + j.err;
+  else if (j.msg) t += ' ' + j.msg;
+  else if (j.finished) t += ' Lần trước (' + fmtTs(j.finished) + '): ' + ((j.items || []).length) + ' mục mới từ ' + (j.n || 0) + ' tin.';
+  $('zStatus').textContent = t;
+  $('zRun').disabled = !!j.running;
+}
+$('zFilter').oninput = () => renderZalo();
+$('zRun').onclick = () => {
+  const r = B('zalo.summarize', { days: Number($('zDays').value) || 0 }) || {};
+  if (!r.ok){ $('zStatus').textContent = r.msg || 'Chưa tổng hợp được.'; return; }
+  renderZStatus();
+};
+// Trợ lý đang chờ kết quả tổng hợp Zalo để báo bằng giọng nói.
+let zWait = null;
+function zaloDone(){
+  const j = B('zalo.job') || {};
+  if (j.running || !zWait) return;
+  const sess = zWait; zWait = null;
+  if (sess.pending) sess.pending--;
+  if (j.items && j.items.length) addCard('Việc từ Zalo', j.items.slice(0, 12).map(i => (KIND[i.kind] || '') + ': ' + i.text + (i.due ? ' (hạn ' + i.due + ')' : '')));
+  if (!(session && session === sess && !session.closed)) return;
+  const msg = j.err ? 'Tổng hợp nhóm Zalo bị lỗi (' + j.err + '). Báo ngắn cho anh.'
+    : j.msg ? 'KẾT QUẢ TỔNG HỢP ZALO: ' + j.msg + ' Báo ngắn cho anh.'
+    : 'KẾT QUẢ TỔNG HỢP ZALO (' + (j.n || 0) + ' tin):\n' + (j.summary || '') + '\nMục mới đã lưu vào danh sách Việc:\n'
+      + (j.items || []).map(i => '- [' + (KIND[i.kind] || i.kind) + '] ' + i.text + (i.person ? ' — ' + i.person : '') + (i.due ? ' — hạn ' + i.due : '') + (i.group ? ' (nhóm ' + i.group + ')' : '')).join('\n')
+      + '\n\nBáo lại cho anh NGAY: tóm tắt ngắn, rồi đọc các việc anh phải làm trước (kèm hạn), sau đó việc người khác nhận làm. Không gọi lại công cụ.';
+  sess.deliver(msg);
+}
+function zaloTool(a){
+  const all = ((B('zalo.chats') || {}).chats || []);
+  let chats = [];
+  const want = kwNorm(a.nhom || '').trim();
+  if (want){
+    chats = all.filter(c => kwNorm(c.chat).includes(' ' + want + ' ') || kwNorm(c.chat).includes(' ' + want)).map(c => c.chat);
+    if (!chats.length) return { loi: 'Không thấy nhóm Zalo nào tên "' + a.nhom + '" trong tin nhắn đã thu.',
+      cac_nhom_co_tin: all.slice(0, 15).map(c => c.chat) };
+  } else if (!all.some(c => c.on)) {
+    return { loi: 'Anh chưa chọn nhóm Zalo nào để tổng hợp. Vào Cài đặt, mục Nhóm Zalo tổng hợp công việc để chọn.',
+      cac_nhom_co_tin: all.slice(0, 15).map(c => c.chat) };
+  }
+  const r = B('zalo.summarize', { chats, days: Number(a.so_ngay) || 0 }) || {};
+  if (!r.ok) return { loi: r.msg || 'Chưa tổng hợp được.' };
+  if (session){ zWait = session; session.pending = (session.pending || 0) + 1; }
+  return { dang_doc_ngam: true, nhom: chats.length ? chats : 'các nhóm đã chọn',
+    ghi_chu: 'Đang đọc tin nhắn nhóm. Chỉ nói ngắn "Dạ, em đang đọc nhóm, xong em báo anh" rồi chờ. Kết quả sẽ được gửi tới sau.' };
+}
+
 // ---------- sự kiện từ Android ----------
 window.onNative = what => {
   if (what === 'rec'){ renderRecBtn(); }
@@ -1825,6 +1938,7 @@ window.onNative = what => {
     if (detailId) openDetail(detailId);
   }
   if (what === 'perms' && $('vSet').classList.contains('on')) renderPerms();
+  if (what === 'zalo'){ if ($('vSet').classList.contains('on')) renderZStatus(); zaloDone(); }
 };
 window.endLive = () => { if (session) session.stop(); };
 window.onWake = () => {

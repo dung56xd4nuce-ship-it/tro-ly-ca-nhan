@@ -25,6 +25,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -678,6 +679,42 @@ public class MainActivity extends Activity {
                 });
                 return "{\"ok\":true}";
             case "daily.run": Brain.runDaily(this, true); return "{\"ok\":true}";
+            case "zalo.chats": {
+                JSONArray rows = db.chats("Zalo", System.currentTimeMillis() - 60L * 86400000L);
+                java.util.List<String> sel = Cfg.zGroups(this);
+                JSONArray out = new JSONArray();
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject r = rows.optJSONObject(i);
+                    r.put("on", sel.contains(r.optString("chat")));
+                    seen.add(r.optString("chat"));
+                    out.put(r);
+                }
+                for (String g : sel) if (!seen.contains(g)) {
+                    JSONObject r = new JSONObject();
+                    r.put("chat", g); r.put("n", 0); r.put("last", 0); r.put("on", true);
+                    out.put(r);
+                }
+                JSONObject o = new JSONObject();
+                o.put("chats", out); o.put("last", Cfg.zLast(this)); o.put("listener", NotifService.inst != null);
+                return o;
+            }
+            case "zalo.groups.set": {
+                JSONArray g = a.optJSONArray("groups");
+                Cfg.setZGroups(this, g == null ? new JSONArray() : g);
+                return "{\"ok\":true}";
+            }
+            case "zalo.summarize": {
+                java.util.List<String> chats = new java.util.ArrayList<>();
+                JSONArray g = a.optJSONArray("chats");
+                if (g != null) for (int i = 0; i < g.length(); i++) if (!g.optString(i).isEmpty()) chats.add(g.optString(i));
+                if (chats.isEmpty() && Cfg.zGroups(this).isEmpty())
+                    return "{\"ok\":false,\"msg\":\"Chưa chọn nhóm Zalo nào.\"}";
+                if (Brain.zJob.optBoolean("running")) return "{\"ok\":true,\"busy\":true}";
+                Brain.zaloSummarize(this, chats, a.optInt("days", 0));
+                return "{\"ok\":true}";
+            }
+            case "zalo.job": return Brain.zJob;
             case "live": {
                 live = a.optBoolean("on");
                 if (live) LiveService.start(this); else LiveService.stop(this);

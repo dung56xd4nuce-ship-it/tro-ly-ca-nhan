@@ -205,6 +205,125 @@ final class Brain {
         }
     }
 
+    // ---------- tổng hợp công việc từ nhóm Zalo ----------
+
+    /** Trạng thái lần tổng hợp Zalo gần nhất, để giao diện theo dõi. */
+    static volatile JSONObject zJob = new JSONObject();
+
+    /** chats rỗng = các nhóm đã chọn; days > 0 = đọc lại đúng số ngày đó, bỏ qua mốc đã tổng hợp. */
+    static void zaloSummarize(final Context ctx, final List<String> chats, final int days) {
+        final Context c = ctx.getApplicationContext();
+        JSONObject j = new JSONObject();
+        try { j.put("running", true); j.put("started", System.currentTimeMillis()); } catch (Exception ignored) { }
+        zJob = j;
+        MainActivity.notifyJs("zalo");
+        EX.execute(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject r = zalo(c, chats, days, true);
+                try { r.put("running", false); r.put("finished", System.currentTimeMillis()); } catch (Exception ignored) { }
+                zJob = r;
+                MainActivity.notifyJs("zalo");
+                MainActivity.notifyJs("records");
+            }
+        });
+    }
+
+    private static JSONObject zalo(Context c, List<String> chatsIn, int days, boolean manual) {
+        JSONObject res = new JSONObject();
+        try {
+            List<String> chats = chatsIn == null || chatsIn.isEmpty() ? Cfg.zGroups(c) : chatsIn;
+            if (chats.isEmpty()) { res.put("msg", "Chưa chọn nhóm Zalo nào. Vào Cài đặt, mục Nhóm Zalo để chọn."); return res; }
+            Db db = Db.get(c);
+            long now = System.currentTimeMillis();
+            JSONObject last = Cfg.zLast(c);
+            long floor = now - (days > 0 ? days : 3) * 86400000L;
+            long since = Long.MAX_VALUE;
+            for (String ch : chats) since = Math.min(since, days > 0 ? floor : Math.max(floor, last.optLong(ch, 0)));
+            JSONArray ms = db.chatMessages("Zalo", chats, since, 1500);
+            StringBuilder dump = new StringBuilder();
+            JSONObject newest = new JSONObject();
+            int n = 0;
+            String cur = null;
+            for (String ch : chats) {
+                long from = days > 0 ? floor : Math.max(floor, last.optLong(ch, 0));
+                boolean head = false;
+                for (int i = 0; i < ms.length(); i++) {
+                    JSONObject m = ms.optJSONObject(i);
+                    if (!ch.equals(m.optString("chat")) || m.optLong("ts") <= from) continue;
+                    if (!head) { dump.append("\n## Nhóm: ").append(ch).append('\n'); head = true; }
+                    String t = m.optString("text").replace('\n', ' ');
+                    if (t.length() > 600) t = t.substring(0, 600) + "…";
+                    dump.append("- ").append(fmt("dd/MM HH:mm", m.optLong("ts"))).append(' ')
+                        .append(m.optString("sender")).append(": ").append(t).append('\n');
+                    newest.put(ch, Math.max(newest.optLong(ch, 0), m.optLong("ts")));
+                    n++;
+                }
+            }
+            res.put("n", n);
+            if (n == 0) { res.put("msg", "Chưa có tin nhắn mới trong các nhóm đã chọn."); return res; }
+            String who = Cfg.owner(c);
+            StringBuilder open = new StringBuilder();
+            JSONArray op = db.items("", true, 60);
+            for (int i = 0; i < op.length(); i++) open.append("- ").append(op.optJSONObject(i).optString("text")).append('\n');
+            String prompt = "Bạn là thư ký riêng của " + who + " (giám sát thi công). Dưới đây là tin nhắn trong các nhóm Zalo công việc, "
+                    + "tính đến " + fmt("EEEE, dd/MM/yyyy HH:mm", now) + ". Đọc kỹ và trả về MỘT đối tượng JSON:\n"
+                    + "{\"summary\": \"3-6 câu tóm tắt tình hình công việc nổi bật\",\n"
+                    + " \"groups\": [{\"name\": \"tên nhóm\", \"summary\": \"1-3 câu\"}],\n"
+                    + " \"items\": [{\"kind\": \"task|appointment|commitment|info\", \"text\": \"...\", \"person\": \"...\", \"due\": \"...\", \"group\": \"tên nhóm\"}]}\n"
+                    + "Quy tắc:\n"
+                    + "- task: việc " + who + " phải làm hoặc phải theo dõi, duyệt, xử lý (được giao, được nhắc tên, được hỏi, hoặc việc chung của nhóm thuộc phần anh phụ trách).\n"
+                    + "- commitment: việc người khác nhận làm hoặc được giao (ghi rõ ai). appointment: họp, kiểm tra, nghiệm thu có thời gian. info: số liệu, quyết định, thông tin đáng nhớ.\n"
+                    + "- text viết đủ ý để đọc riêng vẫn hiểu, nêu hạng mục / vị trí nếu có. person là người giao hoặc người thực hiện.\n"
+                    + "- due dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, tính theo ngày của tin nhắn; không có hạn thì để rỗng.\n"
+                    + "- Việc đã được báo xong trong tin nhắn thì không đưa vào. Bỏ qua chào hỏi, cảm ơn, sticker, tin tự động.\n"
+                    + "- Không lặp lại việc đã có trong mục 'Việc đang mở'. Chỉ dựa vào tin nhắn, không bịa.\n"
+                    + "Viết tiếng Việt có dấu.\n\n# Việc đang mở\n" + open + "\n# Tin nhắn\n" + dump;
+            JSONObject o = Gemini.parseObject(Gemini.generate(c, prompt, null));
+            StringBuilder sum = new StringBuilder(o.optString("summary").trim());
+            JSONArray gs = o.optJSONArray("groups");
+            if (gs != null) for (int i = 0; i < gs.length(); i++) {
+                JSONObject g = gs.optJSONObject(i);
+                if (g != null && !g.optString("summary").isEmpty())
+                    sum.append("\n\n• ").append(g.optString("name")).append(": ").append(g.optString("summary"));
+            }
+            String names = String.join(", ", chats);
+            if (names.length() > 60) names = names.substring(0, 60) + "…";
+            long id = db.addRecord("zalo", now, 0, names, "Việc từ Zalo · " + names, sum.toString(), "", "done", "");
+            ContentValues v = new ContentValues();
+            v.put("transcript", dump.length() > 30000 ? dump.substring(dump.length() - 30000) : dump.toString());
+            db.updateRecord(id, v);
+            JSONArray items = o.optJSONArray("items");
+            JSONArray added = new JSONArray();
+            if (items != null) for (int i = 0; i < items.length() && i < 40; i++) {
+                JSONObject it = items.optJSONObject(i);
+                if (it == null) continue;
+                String text = it.optString("text").trim();
+                if (text.isEmpty() || db.hasOpenItem(text)) continue;
+                String kd = it.optString("kind"), due = it.optString("due");
+                long rAt = Cfg.autoRemind(c) ? Reminders.auto(kd, due) : 0;
+                long iid = db.addItem(id, kd, text, it.optString("person"), due, now, rAt);
+                if (iid > 0 && rAt > 0) Reminders.schedule(c, iid, rAt);
+                if (iid > 0) {
+                    JSONObject a = new JSONObject();
+                    a.put("kind", kd); a.put("text", text); a.put("person", it.optString("person"));
+                    a.put("due", due); a.put("group", it.optString("group"));
+                    added.put(a);
+                }
+            }
+            for (String ch : chats) if (newest.has(ch)) last.put(ch, newest.optLong(ch));
+            Cfg.setZLast(c, last);
+            res.put("recordId", id);
+            res.put("summary", sum.toString());
+            res.put("items", added);
+            if (!manual)
+                Notif.show(c, Notif.ID_ZALO, "Việc từ Zalo: " + added.length() + " mục mới", o.optString("summary").trim(), false);
+        } catch (Exception e) {
+            try { res.put("err", e.getMessage() == null ? "Lỗi không rõ" : e.getMessage()); } catch (Exception ignored) { }
+        }
+        return res;
+    }
+
     // ---------- tổng hợp cuối ngày ----------
 
     static void runDaily(final Context ctx, final boolean manual) {
@@ -223,6 +342,10 @@ final class Brain {
     }
 
     private static void daily(Context c, boolean manual) {
+        if (!Cfg.zGroups(c).isEmpty()) {
+            JSONObject z = zalo(c, null, 0, false);
+            zJob = z;
+        }
         Db db = Db.get(c);
         long day = startOfDay(), now = System.currentTimeMillis();
         String who = Cfg.owner(c);

@@ -35,7 +35,7 @@ final class Db extends SQLiteOpenHelper {
         return inst;
     }
 
-    private Db(Context c) { super(c, "troly.db", null, 3); }
+    private Db(Context c) { super(c, "troly.db", null, 4); }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
@@ -44,7 +44,7 @@ final class Db extends SQLiteOpenHelper {
                 + " status TEXT, err TEXT, tries INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, record_id INTEGER, kind TEXT, text TEXT,"
                 + " person TEXT, due TEXT, done INTEGER DEFAULT 0, ts INTEGER, remind_at INTEGER DEFAULT 0, reminded INTEGER DEFAULT 0, loud INTEGER DEFAULT 0)");
-        db.execSQL("CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, app TEXT, sender TEXT, text TEXT)");
+        db.execSQL("CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, app TEXT, sender TEXT, text TEXT, chat TEXT DEFAULT '')");
         db.execSQL("CREATE INDEX i_rec_ts ON records(ts)");
         db.execSQL("CREATE INDEX i_item_ts ON items(ts)");
         db.execSQL("CREATE INDEX i_msg_ts ON messages(ts)");
@@ -57,6 +57,10 @@ final class Db extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE items ADD COLUMN reminded INTEGER DEFAULT 0");
         }
         if (o < 3) db.execSQL("ALTER TABLE items ADD COLUMN loud INTEGER DEFAULT 0");
+        if (o < 4) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN chat TEXT DEFAULT ''");
+            db.execSQL("UPDATE messages SET chat=sender");
+        }
     }
 
     // ---------- tiện ích ----------
@@ -248,27 +252,52 @@ final class Db extends SQLiteOpenHelper {
     // ---------- messages ----------
 
     synchronized void addMessage(long ts, String app, String sender, String text) {
+        addMessage(ts, app, sender, sender, text, false);
+    }
+
+    /** exact = ts là giờ gửi thật của tin (từ MessagingStyle) nên chống trùng theo giờ chính xác. */
+    synchronized void addMessage(long ts, String app, String chat, String sender, String text, boolean exact) {
+        if (chat == null || chat.isEmpty()) chat = sender;
+        String lo = String.valueOf(exact ? ts - 2000 : ts - 10 * 60000L);
+        String hi = String.valueOf(exact ? ts + 2000 : Long.MAX_VALUE);
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT 1 FROM messages WHERE app=? AND sender=? AND text=? AND ts>? LIMIT 1",
-                new String[]{app, sender, text, String.valueOf(ts - 10 * 60000L)});
+                "SELECT 1 FROM messages WHERE app=? AND chat=? AND sender=? AND text=? AND ts>? AND ts<? LIMIT 1",
+                new String[]{app, chat, sender, text, lo, hi});
         try {
             if (c.moveToFirst()) return;
         } finally {
             c.close();
         }
         ContentValues v = new ContentValues();
-        v.put("ts", ts); v.put("app", app); v.put("sender", sender); v.put("text", text);
+        v.put("ts", ts); v.put("app", app); v.put("sender", sender); v.put("text", text); v.put("chat", chat);
         getWritableDatabase().insert("messages", null, v);
     }
 
+    /** Các cuộc trò chuyện (nhóm hoặc người) của một ứng dụng, mới nhất trước. */
+    JSONArray chats(String app, long since) {
+        return q("SELECT chat, COUNT(*) AS n, MAX(ts) AS last FROM messages WHERE app=? AND chat<>'' AND ts>=?"
+                + " GROUP BY chat ORDER BY last DESC LIMIT 120", app, String.valueOf(since));
+    }
+
+    /** Tin nhắn của các cuộc trò chuyện đã chọn, cũ trước mới sau. */
+    JSONArray chatMessages(String app, List<String> chats, long since, int limit) {
+        if (chats.isEmpty()) return new JSONArray();
+        StringBuilder in = new StringBuilder();
+        List<String> args = new ArrayList<>();
+        args.add(app); args.add(String.valueOf(since));
+        for (String ch : chats) { in.append(in.length() == 0 ? "?" : ",?"); args.add(ch); }
+        return q("SELECT ts,chat,sender,text FROM messages WHERE app=? AND ts>? AND chat IN (" + in + ")"
+                + " ORDER BY ts ASC LIMIT " + limit, args.toArray(new String[0]));
+    }
+
     JSONArray messages(long since, String person, int limit) {
-        JSONArray all = q("SELECT ts,app,sender,text FROM messages WHERE ts>=? ORDER BY ts DESC LIMIT 3000", String.valueOf(since));
+        JSONArray all = q("SELECT ts,app,sender,text,chat FROM messages WHERE ts>=? ORDER BY ts DESC LIMIT 3000", String.valueOf(since));
         if (person == null || person.trim().isEmpty()) return head(all, limit);
         String[] toks = norm(person).trim().split(" ");
         JSONArray out = new JSONArray();
         for (int i = 0; i < all.length() && out.length() < limit; i++) {
             JSONObject o = all.optJSONObject(i);
-            String hay = norm(o.optString("sender"));
+            String hay = norm(o.optString("sender") + " " + o.optString("chat"));
             boolean ok = true;
             for (String t : toks) if (!hay.contains(" " + t + " ")) { ok = false; break; }
             if (ok) out.put(o);

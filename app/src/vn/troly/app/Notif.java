@@ -9,7 +9,7 @@ import android.content.Intent;
 
 /** Thông báo của app: đang ghi âm, đã lưu, tổng hợp cuối ngày. */
 final class Notif {
-    static final int ID_REC = 1, ID_SAVED = 2, ID_DAILY = 3;
+    static final int ID_REC = 1, ID_SAVED = 2, ID_DAILY = 3, ID_ZALO = 4;
     private static final String CH = "troly";
 
     private Notif() {}
