@@ -11,6 +11,7 @@
     --listen:#2fbf71; --speak:#f08a24; --wait:#4c8dff; --err:#e5484d;
   }
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
   body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -89,10 +90,39 @@
   .tag.wait{color:#a9c6ff;border-color:#2b4a86}
 
   /* việc */
-  .item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
-  .item input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--listen)}
+  .item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;transition:opacity .25s}
+  .item input[type=checkbox]{appearance:none;-webkit-appearance:none;width:24px;height:24px;flex:none;margin:1px 0 0;padding:0;
+    border:2px solid var(--mute);border-radius:50%;background:none;display:grid;place-content:center}
+  .item input[type=checkbox]:checked{background:var(--listen);border-color:var(--listen)}
+  .item input[type=checkbox]:checked::after{content:"✓";color:#0d1a12;font-size:15px;font-weight:800;line-height:1}
+  .item.prio input[type=checkbox]{border-color:var(--err)}
   .item .x{flex:1;min-width:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
-  .item.done .x{color:var(--mute);text-decoration:line-through}
+  .item.done{opacity:.45}
+  .item.done .x{text-decoration:line-through}
+  .item.done .x .d{text-decoration:line-through}
+  .item .more{flex:none;background:none;border:none;color:var(--mute);font-size:20px;padding:0 4px;line-height:1}
+  .item .acts{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;padding-left:34px}
+  .item .acts button{padding:6px 10px;font-size:13px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+  .item .acts button.warn{color:var(--err)}
+  .b{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;margin-right:4px;border:1px solid var(--line)}
+  .b.hot{color:#fff;background:var(--err);border-color:var(--err)}
+  .b.f{color:var(--speak);border-color:var(--speak)}
+  .b.n{color:var(--wait);border-color:var(--wait)}
+  .late{color:var(--err)}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:4px 0 12px}
+  .stats button{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 2px;text-align:center;color:var(--mute);font-size:11px}
+  .stats button b{display:block;font-size:20px;color:var(--ink);font-weight:700}
+  .stats button.red b{color:var(--err)}
+  .stats button.org b{color:var(--speak)}
+  .stats button.grn b{color:var(--listen)}
+  .trow{display:flex;gap:8px;margin-bottom:6px}
+  .trow input{flex:1;min-width:0}
+  .trow select{flex:none;width:auto;max-width:36%}
+  .trow .btn{flex:none;padding:0 16px;font-size:20px}
+  h2.day{display:flex;justify-content:space-between;align-items:baseline;margin:20px 0 2px;font-size:15px;font-weight:700;color:var(--ink)}
+  h2.day span{font-size:13px;font-weight:400;color:var(--mute)}
+  h2.day.red{color:var(--err)}
+  .sub{font-size:12px;color:var(--mute);margin:10px 0 0;text-transform:uppercase;letter-spacing:.05em}
   .item .d{font-size:13px;color:var(--mute);margin-top:2px}
   .item .del, .perm .del{flex:none;background:none;border:none;color:var(--mute);font-size:18px;padding:0 4px}
   .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
@@ -180,22 +210,39 @@
 </section>
 
 <section class="view" id="vTasks">
-  <div class="addrow">
-    <input class="full" id="addText" placeholder="Thêm việc, lịch hẹn hoặc thông tin…">
+  <div class="stats" id="tStats"></div>
+  <div class="chips" id="tTabs">
+    <button data-t="todo" class="on">Chưa làm</button>
+    <button data-t="follow">Theo dõi</button>
+    <button data-t="note">Ghi chú</button>
+    <button data-t="done">Đã xong</button>
+    <button data-t="all">Theo ngày</button>
+  </div>
+  <div class="trow">
+    <input id="tSearch" placeholder="Tìm việc, người, hạng mục…" autocomplete="off">
+    <select id="tSrc" aria-label="Lọc theo nguồn"></select>
+    <button class="btn primary" id="tAddOpen" aria-label="Thêm mục">＋</button>
+  </div>
+  <div class="addrow" id="addBox" hidden>
+    <input class="full" id="addText" placeholder="Nội dung việc, ghi chú…">
     <select id="addKind">
       <option value="task">Việc cần làm</option>
       <option value="appointment">Lịch hẹn</option>
-      <option value="commitment">Người khác hứa</option>
-      <option value="info">Thông tin</option>
+      <option value="commitment">Cần theo dõi (người khác làm)</option>
+      <option value="info">Ghi chú</option>
     </select>
+    <input id="addPerson" placeholder="Người liên quan">
+    <input id="addArea" class="full" placeholder="Hạng mục / vị trí (ví dụ LK15 · sàn tầng 2)">
     <input id="addDue" type="date">
-    <input class="full" id="addTime" type="time" aria-label="Giờ nhắc">
-    <label class="sw full" style="margin-top:0"><input type="checkbox" id="addLoud"> Báo thức: kêu cả khi máy im lặng</label>
-    <div class="hint full" style="margin-top:0">Chọn cả ngày và giờ thì đến giờ app sẽ nhắc. Nhắc thường tự im khi máy im lặng, để rung, Không làm phiền hoặc đang gọi điện.</div>
+    <input id="addTime" type="time" aria-label="Giờ hạn / giờ nhắc">
+    <label class="sw full" style="margin-top:0"><input type="checkbox" id="addPrio"> Gấp</label>
+    <label class="sw full" style="margin-top:0"><input type="checkbox" id="addLoud"> Đến giờ thì báo thức (kêu cả khi máy im lặng)</label>
+    <div class="hint full" style="margin-top:0">Chọn cả ngày và giờ thì đến giờ app sẽ nhắc.</div>
     <button class="btn primary full" id="addBtn">Thêm</button>
   </div>
-  <label class="sw"><input type="checkbox" id="showDone"> Hiện cả mục đã xong</label>
   <div id="taskList"></div>
+  <div class="bar" style="margin-top:16px"><button class="btn" id="tReport">📋 Sao chép báo cáo công việc</button></div>
+  <div class="hint" id="tReportHint"></div>
 </section>
 
 <section class="view" id="vSet">
@@ -396,7 +443,7 @@ const mock = (() => {
         const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(a.remind || '');
         let at = m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0, warn;
         if (at && at <= Date.now()){ at = 0; warn = 'Giờ nhắc đã qua nên chưa đặt nhắc.'; }
-        st.items.unshift({ id: ++st.nid, record_id: 0, kind: a.kind || 'info', text: a.text, person: a.person || '', due: a.due || '', done: 0, ts: Date.now(), remind_at: at, loud: a.loud ? 1 : 0 });
+        st.items.unshift({ id: ++st.nid, record_id: 0, kind: a.kind || 'info', text: a.text, person: a.person || '', due: a.due || '', done: 0, ts: Date.now(), remind_at: at, loud: a.loud ? 1 : 0, prio: a.prio ? 1 : 0, area: a.area || '', src: '', st: '' });
         return { id: st.nid, remind_at: at || undefined, warn };
       }
       case 'item.remind': {
@@ -405,7 +452,8 @@ const mock = (() => {
         i.remind_at = m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0;
         return { ok: true, remind_at: i.remind_at };
       }
-      case 'item.done': { const i = st.items.find(i => i.id === a.id); if (i) i.done = a.done ? 1 : 0; return { ok: true }; }
+      case 'item.done': { const i = st.items.find(i => i.id === a.id); if (i){ i.done = a.done ? 1 : 0; i.done_ts = a.done ? Date.now() : 0; } return { ok: true }; }
+      case 'item.update': { const i = st.items.find(i => i.id === a.id); if (i){ if ('st' in a){ i.st = a.st; i.kind = a.st === 'follow' ? 'commitment' : a.st === 'note' ? 'info' : 'task'; } if ('prio' in a) i.prio = a.prio ? 1 : 0; } return { ok: true }; }
       case 'item.del': st.items = st.items.filter(i => i.id !== a.id); return { ok: true };
       case 'messages': return [];
       case 'zalo.chats': return { listener: true, last: {}, chats: [
@@ -478,7 +526,7 @@ function fmtDue(due){
   return m ? (m[4] ? m[4] + ' ' : '') + m[3] + '/' + m[2] + '/' + m[1] : due;
 }
 function fmtDur(s){ return s >= 60 ? Math.floor(s / 60) + ' phút ' + (s % 60 ? (s % 60) + ' giây' : '') : s + ' giây'; }
-const KIND = { task: 'Việc cần làm', appointment: 'Lịch hẹn', commitment: 'Người khác hứa', info: 'Thông tin' };
+const KIND = { task: 'Việc cần làm', appointment: 'Lịch hẹn', commitment: 'Cần theo dõi', info: 'Ghi chú' };
 const RKIND = { call: 'Cuộc gọi', note: 'Ghi chú', daily: 'Tổng hợp ngày', web: 'Tra cứu', doc: 'Tài liệu', zalo: 'Zalo' };
 function fmtAt(ms){
   const d = new Date(ms);
@@ -1464,22 +1512,78 @@ function renderLog(){
 
 // ---------- chi tiết bản ghi ----------
 let detailId = 0;
-function itemRow(i, onChange){
-  const row = el('div', 'item' + (i.done ? ' done' : ''));
+const ST = { todo: 'Chưa làm', follow: 'Theo dõi', note: 'Ghi chú' };
+const stOf = i => i.st || (i.kind === 'commitment' ? 'follow' : i.kind === 'info' ? 'note' : 'todo');
+const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const day0 = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
+function dueParts(due){
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(due || '');
+  if (!m) return null;
+  return { day: new Date(+m[1], m[2] - 1, +m[3]).getTime(), time: m[4] ? p2(+m[4]) + ':' + m[5] : '' };
+}
+function dayName(t){
+  const today = day0(Date.now()), d = new Date(t), dm = p2(d.getDate()) + '/' + p2(d.getMonth() + 1);
+  const diff = Math.round((t - today) / 86400000);
+  const rel = diff === 0 ? 'Hôm nay' : diff === 1 ? 'Ngày mai' : diff === -1 ? 'Hôm qua' : '';
+  return (rel ? rel + ' · ' : '') + WD[d.getDay()] + ' ' + dm;
+}
+function isLate(i){
+  const dp = dueParts(i.due);
+  if (!dp || i.done) return false;
+  if (dp.day < day0(Date.now())) return true;
+  if (dp.time && dp.day === day0(Date.now())){ const [h, m] = dp.time.split(':'); return new Date().setHours(+h, +m, 0, 0) < Date.now(); }
+  return false;
+}
+// Một dòng việc: tích tròn để xong (gạch ngang, làm mờ), ⋯ để chuyển loại, đánh dấu gấp, xem nguồn, xóa.
+function itemRow(i, onChange, opt){
+  opt = opt || {};
+  const row = el('div', 'item' + (i.done ? ' done' : '') + (i.prio ? ' prio' : ''));
   const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!i.done;
-  cb.onchange = () => { B('item.done', { id: i.id, done: cb.checked }); onChange(); };
+  cb.setAttribute('aria-label', 'Đánh dấu xong');
+  cb.onchange = () => {
+    i.done = cb.checked ? 1 : 0; i.done_ts = cb.checked ? Date.now() : 0;
+    B('item.done', { id: i.id, done: cb.checked });
+    row.classList.toggle('done', cb.checked);
+    vibrate(cb.checked ? 25 : 10);
+    if (opt.soft) opt.soft(); else onChange();
+  };
   row.appendChild(cb);
   const x = el('div', 'x', i.text);
-  const meta = [KIND[i.kind] || i.kind, i.person, i.due ? 'hạn ' + fmtDue(i.due) : '',
-    i.remind_at > 0 && !i.done ? (i.loud ? '⏰ báo thức ' : '🔔 ') + fmtAt(i.remind_at) : ''].filter(Boolean).join(' · ');
-  x.appendChild(el('div', 'd', meta));
+  const d = el('div', 'd');
+  const s = stOf(i);
+  if (opt.showSt && s !== 'todo') d.appendChild(el('span', 'b ' + (s === 'follow' ? 'f' : 'n'), ST[s]));
+  if (i.kind === 'appointment') d.appendChild(el('span', 'b n', 'Lịch'));
+  if (i.prio) d.appendChild(el('span', 'b hot', 'Gấp'));
+  const dp = dueParts(i.due);
+  const bits = [i.area, i.person, i.src ? '💬 ' + i.src : ''];
+  if (dp) bits.push((opt.noDay && dp.day === opt.noDay ? '' : 'hạn ' + (dp.time ? dp.time + ' ' : '') + fmtDue(i.due.slice(0, 10)).slice(0, 5)) || (dp.time ? '⏱ ' + dp.time : ''));
+  else if (i.due) bits.push('hạn ' + i.due);
+  if (i.remind_at > 0 && !i.done) bits.push((i.loud ? '⏰ ' : '🔔 ') + fmtAt(i.remind_at).slice(0, 11));
+  if (i.done && i.done_ts) bits.push('xong ' + fmtTs(i.done_ts));
+  const meta = el('span', isLate(i) ? 'late' : '', bits.filter(Boolean).join(' · '));
+  d.appendChild(meta);
+  x.appendChild(d);
   row.appendChild(x);
-  const del = el('button', 'del', '×'); del.setAttribute('aria-label', 'Xóa mục');
-  del.onclick = () => {
-    if (!del.dataset.armed){ del.dataset.armed = '1'; del.textContent = 'Xóa?'; setTimeout(() => { del.dataset.armed = ''; del.textContent = '×'; }, 2500); return; }
-    B('item.del', { id: i.id }); onChange();
+  const more = el('button', 'more', '⋯'); more.setAttribute('aria-label', 'Thao tác');
+  more.onclick = () => {
+    const open = row.querySelector('.acts');
+    if (open){ open.remove(); return; }
+    const acts = el('div', 'acts');
+    const mv = (st, label) => { if (st === s) return; const b = el('button', '', '→ ' + label); b.onclick = () => { B('item.update', { id: i.id, st }); onChange(); }; acts.appendChild(b); };
+    mv('todo', 'Chưa làm'); mv('follow', 'Theo dõi'); mv('note', 'Ghi chú');
+    const pr = el('button', '', i.prio ? 'Bỏ gấp' : '🔴 Gấp');
+    pr.onclick = () => { B('item.update', { id: i.id, prio: !i.prio }); onChange(); };
+    acts.appendChild(pr);
+    if (i.record_id > 0 && !opt.inDetail){ const src = el('button', '', 'Xem nguồn'); src.onclick = () => openDetail(i.record_id); acts.appendChild(src); }
+    const del = el('button', 'warn', 'Xóa');
+    del.onclick = () => {
+      if (!del.dataset.armed){ del.dataset.armed = '1'; del.textContent = 'Chắc chắn xóa?'; setTimeout(() => { del.dataset.armed = ''; del.textContent = 'Xóa'; }, 2500); return; }
+      B('item.del', { id: i.id }); onChange();
+    };
+    acts.appendChild(del);
+    row.appendChild(acts);
   };
-  row.appendChild(del);
+  row.appendChild(more);
   return row;
 }
 function openDetail(id){
@@ -1502,7 +1606,7 @@ function openDetail(id){
   if (r.summary){ b.appendChild(el('h2', 'sec', 'Tóm tắt')); b.appendChild(el('div', 'para', r.summary)); }
   if (r.items && r.items.length){
     b.appendChild(el('h2', 'sec', 'Các mục rút ra'));
-    r.items.forEach(i => b.appendChild(itemRow(i, () => openDetail(id))));
+    r.items.forEach(i => b.appendChild(itemRow(i, () => openDetail(id), { showSt: true, inDetail: true })));
   }
   if (r.transcript){ b.appendChild(el('h2', 'sec', 'Lời thoại')); b.appendChild(el('div', 'transcript', r.transcript)); }
   const bar = el('div', 'bar'); bar.style.marginTop = '20px';
@@ -1524,29 +1628,144 @@ function closeDetail(){ $('detail').classList.remove('on'); detailId = 0; $('dBo
 $('dClose').onclick = closeDetail;
 
 // ---------- việc ----------
-function renderTasks(){
-  const all = B('items', { open: !$('showDone').checked, limit: 300 }) || [];
-  const box = $('taskList'); box.textContent = '';
-  if (!all.length){ box.appendChild(el('div', 'empty', 'Chưa có mục nào. Nói với trợ lý "nhớ giúp anh…" hoặc thêm ở trên.')); return; }
-  ['task', 'appointment', 'commitment', 'info'].forEach(k => {
-    const part = all.filter(i => i.kind === k);
-    if (!part.length) return;
-    box.appendChild(el('h2', 'sec', KIND[k] + ' (' + part.length + ')'));
-    part.forEach(i => box.appendChild(itemRow(i, renderTasks)));
-  });
+let tTab = 'todo', tAll = [];
+function tFiltered(){
+  const q = kwNorm($('tSearch').value).trim(), src = $('tSrc').value;
+  return tAll.filter(i => (!src || i.src === src)
+    && (!q || kwNorm([i.text, i.person, i.area, i.src].join(' ')).includes(' ' + q)));
 }
-$('showDone').onchange = renderTasks;
+function renderStats(){
+  const today = day0(Date.now()), wk = today - 6 * 86400000;
+  const open = tAll.filter(i => !i.done && stOf(i) !== 'note');
+  const late = open.filter(isLate).length;
+  const tod = open.filter(i => { const dp = dueParts(i.due); return dp && dp.day === today && !isLate(i); }).length;
+  const todo = open.filter(i => stOf(i) === 'todo').length;
+  const fol = open.filter(i => stOf(i) === 'follow').length;
+  const done = tAll.filter(i => i.done && (i.done_ts || i.ts) >= wk).length;
+  const box = $('tStats'); box.textContent = '';
+  [['red', late, 'Quá hạn', 'todo'], ['org', tod, 'Hôm nay', 'all'], ['', todo, 'Chưa làm', 'todo'], ['', fol, 'Theo dõi', 'follow'], ['grn', done, 'Xong 7 ngày', 'done']]
+    .forEach(([c, n, l, t]) => {
+      const b = el('button', c); b.appendChild(el('b', '', String(n))); b.appendChild(document.createTextNode(l));
+      b.onclick = () => setTab(t);
+      box.appendChild(b);
+    });
+  const nb = document.querySelector('#nav button[data-v="vTasks"]');
+  if (nb) nb.textContent = late + tod ? 'Việc · ' + (late + tod) : 'Việc';
+}
+function setTab(t){
+  tTab = t;
+  [...$('tTabs').children].forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  renderTasks(true);
+}
+$('tTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.t); });
+function renderTasks(reload){
+  if (reload !== false) tAll = B('items', { limit: 1500 }) || [];
+  // nguồn (nhóm Zalo…) để lọc
+  const sel = $('tSrc'), cur = sel.value;
+  const srcs = [...new Set(tAll.map(i => i.src).filter(Boolean))];
+  sel.textContent = ''; sel.hidden = !srcs.length;
+  [['', 'Mọi nguồn']].concat(srcs.map(x => [x, x])).forEach(([v, t]) => { const o = el('option', '', t); o.value = v; sel.appendChild(o); });
+  sel.value = srcs.includes(cur) ? cur : '';
+  renderStats();
+  const box = $('taskList'); box.textContent = '';
+  const list = tFiltered();
+  const today = day0(Date.now());
+  const soft = () => renderTasks(false);
+  const redraw = () => renderTasks(true);
+  const sortIn = (a, b) => (b.prio - a.prio) || ((dueParts(a.due) || {}).time || '99').localeCompare((dueParts(b.due) || {}).time || '99') || b.ts - a.ts;
+  const section = (title, items, opt) => {
+    if (!items.length) return;
+    opt = opt || {};
+    const left = items.filter(i => !i.done).length;
+    const h = el('h2', 'day' + (opt.red ? ' red' : ''), title);
+    h.appendChild(el('span', '', opt.count || (left === items.length ? items.length + ' mục' : 'còn ' + left + '/' + items.length)));
+    box.appendChild(h);
+    items.sort((a, b) => (a.done - b.done) || sortIn(a, b))
+      .forEach(i => box.appendChild(itemRow(i, redraw, { soft, showSt: opt.showSt, noDay: opt.noDay })));
+  };
+  let shown = 0;
+  if (tTab === 'todo' || tTab === 'follow'){
+    const items = list.filter(i => stOf(i) === tTab && (!i.done || (i.done_ts && i.done_ts > Date.now() - 600e3)));
+    shown = items.length;
+    section('⚠ Quá hạn', items.filter(i => { const dp = dueParts(i.due); return dp && dp.day < today; }), { red: true });
+    const dated = {};
+    items.forEach(i => { const dp = dueParts(i.due); if (dp && dp.day >= today) (dated[dp.day] = dated[dp.day] || []).push(i); });
+    Object.keys(dated).map(Number).sort((a, b) => a - b).forEach(k => section(dayName(k), dated[k], { noDay: k }));
+    const nod = items.filter(i => !dueParts(i.due));
+    if (nod.length){
+      const h = el('h2', 'day', 'Chưa có hạn'); h.appendChild(el('span', '', nod.length + ' mục')); box.appendChild(h);
+      const byRecv = {};
+      nod.forEach(i => (byRecv[day0(i.ts)] = byRecv[day0(i.ts)] || []).push(i));
+      Object.keys(byRecv).map(Number).sort((a, b) => b - a).forEach(k => {
+        box.appendChild(el('div', 'sub', 'Nhận ' + dayName(k)));
+        byRecv[k].sort((a, b) => (a.done - b.done) || sortIn(a, b)).forEach(i => box.appendChild(itemRow(i, redraw, { soft })));
+      });
+    }
+  } else if (tTab === 'note'){
+    const items = list.filter(i => stOf(i) === 'note');
+    shown = items.length;
+    const g = {};
+    items.forEach(i => (g[day0(i.ts)] = g[day0(i.ts)] || []).push(i));
+    Object.keys(g).map(Number).sort((a, b) => b - a).forEach(k => section(dayName(k), g[k]));
+  } else if (tTab === 'done'){
+    const items = list.filter(i => i.done);
+    shown = items.length;
+    const g = {};
+    items.forEach(i => { const k = day0(i.done_ts || i.ts); (g[k] = g[k] || []).push(i); });
+    Object.keys(g).map(Number).sort((a, b) => b - a).forEach(k => section('Xong ' + dayName(k), g[k], { showSt: true, count: g[k].length + ' việc' }));
+  } else {
+    // Theo ngày: mỗi ngày gồm việc có hạn hôm đó + việc nhận hôm đó chưa có hạn, cả xong và chưa xong.
+    const items = list.filter(i => !i.done || (i.done_ts || 0) > today - 30 * 86400000);
+    shown = items.length;
+    const g = {};
+    items.forEach(i => { const dp = dueParts(i.due); const k = dp ? dp.day : day0(i.ts); (g[k] = g[k] || []).push(i); });
+    const keys = Object.keys(g).map(Number);
+    keys.filter(k => k >= today).sort((a, b) => a - b).concat(keys.filter(k => k < today).sort((a, b) => b - a))
+      .forEach(k => section(dayName(k), g[k], { showSt: true, red: k < today && g[k].some(isLate), noDay: k }));
+  }
+  if (!shown){
+    const msg = { todo: 'Không còn việc nào chưa làm. 👍', follow: 'Không có việc nào cần theo dõi.', note: 'Chưa có ghi chú.', done: 'Chưa có việc nào xong.', all: 'Chưa có mục nào.' }[tTab];
+    box.appendChild(el('div', 'empty', msg + ($('tSearch').value || $('tSrc').value ? ' (đang lọc)' : '')));
+  }
+}
+$('tSearch').oninput = () => renderTasks(false);
+$('tSrc').onchange = () => renderTasks(false);
+$('tAddOpen').onclick = () => { $('addBox').hidden = !$('addBox').hidden; if (!$('addBox').hidden) $('addText').focus(); };
 $('addBtn').onclick = () => {
   const text = $('addText').value.trim();
   if (!text) return;
   const d = $('addDue').value, t = $('addTime').value;
-  const args = { kind: $('addKind').value, text, due: d ? (t ? d + ' ' + t : d) : '' };
+  const args = { kind: $('addKind').value, text, due: d ? (t ? d + ' ' + t : d) : '',
+    person: $('addPerson').value.trim(), area: $('addArea').value.trim(), prio: $('addPrio').checked };
   if (d && t) args.remind = d + ' ' + t;
   if ($('addLoud').checked) args.loud = true;
   const r = B('item.add', args);
   if (r && r.warn) alert(r.warn);
-  $('addText').value = ''; $('addDue').value = ''; $('addTime').value = ''; $('addLoud').checked = false;
-  renderTasks();
+  ['addText', 'addDue', 'addTime', 'addPerson', 'addArea'].forEach(k => $(k).value = '');
+  $('addLoud').checked = false; $('addPrio').checked = false;
+  $('addBox').hidden = true;
+  setTab(args.kind === 'commitment' ? 'follow' : args.kind === 'info' ? 'note' : 'todo');
+};
+$('tReport').onclick = () => {
+  const today = day0(Date.now());
+  const line = i => '- ' + i.text + [i.area, i.person, i.due ? 'hạn ' + fmtDue(i.due) : ''].filter(Boolean).map(x => ' · ' + x).join('') + (i.prio ? ' (GẤP)' : '');
+  const open = tAll.filter(i => !i.done);
+  const late = open.filter(i => stOf(i) !== 'note' && isLate(i));
+  const tod = open.filter(i => stOf(i) === 'todo' && !isLate(i) && (dueParts(i.due) || {}).day === today);
+  const rest = open.filter(i => stOf(i) === 'todo' && !late.includes(i) && !tod.includes(i));
+  const fol = open.filter(i => stOf(i) === 'follow' && !late.includes(i));
+  const done = tAll.filter(i => i.done && (i.done_ts || 0) >= today);
+  const d = new Date();
+  let t = 'BÁO CÁO CÔNG VIỆC ' + WD[d.getDay()] + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+  const part = (h, a) => { if (a.length) t += '\n\n' + h + ' (' + a.length + ')\n' + a.map(line).join('\n'); };
+  part('✅ Đã xong hôm nay', done);
+  part('⚠ Quá hạn', late);
+  part('📌 Hôm nay', tod);
+  part('⏳ Cần theo dõi', fol);
+  part('🗂 Việc khác chưa làm', rest);
+  const ok = () => { $('tReportHint').textContent = 'Đã sao chép. Dán vào Zalo hoặc tin nhắn để gửi.'; vibrate(20); };
+  const fallback = () => { const ta = el('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch { $('tReportHint').textContent = t; } ta.remove(); };
+  try { navigator.clipboard.writeText(t).then(ok, fallback); } catch { fallback(); }
 };
 
 // ---------- cài đặt ----------
@@ -1926,6 +2145,8 @@ function zaloTool(a){
     ghi_chu: 'Đang đọc tin nhắn nhóm. Chỉ nói ngắn "Dạ, em đang đọc nhóm, xong em báo anh" rồi chờ. Kết quả sẽ được gửi tới sau.' };
 }
 
+try { tAll = B('items', { limit: 1500 }) || []; renderStats(); } catch (e) {}
+
 // ---------- sự kiện từ Android ----------
 window.onNative = what => {
   if (what === 'rec'){ renderRecBtn(); }
@@ -1934,7 +2155,7 @@ window.onNative = what => {
   if (what === 'pause'){ renderPause(); if ($('vSet').classList.contains('on')) { renderPerms(); renderKw(); } }
   if (what === 'records'){
     if ($('vLog').classList.contains('on')) renderLog();
-    if ($('vTasks').classList.contains('on')) renderTasks();
+    if ($('vTasks').classList.contains('on')) renderTasks(); else { tAll = B('items', { limit: 1500 }) || []; renderStats(); }
     if (detailId) openDetail(detailId);
   }
   if (what === 'perms' && $('vSet').classList.contains('on')) renderPerms();

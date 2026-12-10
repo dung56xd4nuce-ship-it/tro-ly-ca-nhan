@@ -244,7 +244,6 @@ final class Brain {
             StringBuilder dump = new StringBuilder();
             JSONObject newest = new JSONObject();
             int n = 0;
-            String cur = null;
             for (String ch : chats) {
                 long from = days > 0 ? floor : Math.max(floor, last.optLong(ch, 0));
                 boolean head = false;
@@ -264,20 +263,33 @@ final class Brain {
             if (n == 0) { res.put("msg", "Chưa có tin nhắn mới trong các nhóm đã chọn."); return res; }
             String who = Cfg.owner(c);
             StringBuilder open = new StringBuilder();
-            JSONArray op = db.items("", true, 60);
-            for (int i = 0; i < op.length(); i++) open.append("- ").append(op.optJSONObject(i).optString("text")).append('\n');
-            String prompt = "Bạn là thư ký riêng của " + who + " (giám sát thi công). Dưới đây là tin nhắn trong các nhóm Zalo công việc, "
-                    + "tính đến " + fmt("EEEE, dd/MM/yyyy HH:mm", now) + ". Đọc kỹ và trả về MỘT đối tượng JSON:\n"
-                    + "{\"summary\": \"3-6 câu tóm tắt tình hình công việc nổi bật\",\n"
+            JSONArray op = db.items("", true, 80);
+            for (int i = 0; i < op.length(); i++) {
+                JSONObject x = op.optJSONObject(i);
+                open.append("- [id ").append(x.optLong("id")).append("] ").append(x.optString("text"));
+                if (!x.optString("person").isEmpty()) open.append(" — ").append(x.optString("person"));
+                if (!x.optString("due").isEmpty()) open.append(" — hạn ").append(x.optString("due"));
+                open.append('\n');
+            }
+            String prompt = "Bạn là thư ký điều phối công việc của " + who + " (giám sát thi công, Ban QLDA). Dưới đây là tin nhắn các nhóm Zalo công việc, "
+                    + "tính đến " + fmt("EEEE, dd/MM/yyyy HH:mm", now) + ". Hãy biến chúng thành danh sách đầu việc rõ ràng để theo dõi và kiểm soát.\n"
+                    + "Trả về MỘT đối tượng JSON:\n"
+                    + "{\"summary\": \"3-6 câu: tình hình chung, việc gấp, vướng mắc\",\n"
                     + " \"groups\": [{\"name\": \"tên nhóm\", \"summary\": \"1-3 câu\"}],\n"
-                    + " \"items\": [{\"kind\": \"task|appointment|commitment|info\", \"text\": \"...\", \"person\": \"...\", \"due\": \"...\", \"group\": \"tên nhóm\"}]}\n"
-                    + "Quy tắc:\n"
-                    + "- task: việc " + who + " phải làm hoặc phải theo dõi, duyệt, xử lý (được giao, được nhắc tên, được hỏi, hoặc việc chung của nhóm thuộc phần anh phụ trách).\n"
-                    + "- commitment: việc người khác nhận làm hoặc được giao (ghi rõ ai). appointment: họp, kiểm tra, nghiệm thu có thời gian. info: số liệu, quyết định, thông tin đáng nhớ.\n"
-                    + "- text viết đủ ý để đọc riêng vẫn hiểu, nêu hạng mục / vị trí nếu có. person là người giao hoặc người thực hiện.\n"
-                    + "- due dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, tính theo ngày của tin nhắn; không có hạn thì để rỗng.\n"
-                    + "- Việc đã được báo xong trong tin nhắn thì không đưa vào. Bỏ qua chào hỏi, cảm ơn, sticker, tin tự động.\n"
-                    + "- Không lặp lại việc đã có trong mục 'Việc đang mở'. Chỉ dựa vào tin nhắn, không bịa.\n"
+                    + " \"items\": [{\"type\": \"viec|lich|theo_doi|ghi_chu\", \"text\": \"...\", \"area\": \"...\", \"person\": \"...\", \"due\": \"...\", \"urgent\": false, \"group\": \"tên nhóm\"}],\n"
+                    + " \"done_ids\": [id các việc đang mở mà tin nhắn báo RÕ là đã xong]}\n"
+                    + "Phân loại:\n"
+                    + "- viec: việc " + who + " phải tự làm, duyệt, kiểm tra, trả lời, xử lý (được giao, được hỏi, được nhắc tên, hoặc thuộc phần giám sát hiện trường / duyệt biện pháp thi công).\n"
+                    + "- lich: họp, kiểm tra, nghiệm thu, đổ bê tông… có thời điểm cụ thể mà " + who + " cần có mặt hoặc nắm.\n"
+                    + "- theo_doi: việc NGƯỜI KHÁC (nhà thầu, đồng nghiệp) nhận làm, được giao, hoặc " + who + " đang chờ họ phản hồi / gửi hồ sơ; person = người hoặc đơn vị chịu trách nhiệm.\n"
+                    + "- ghi_chu: thông tin, số liệu, quyết định, thay đổi thiết kế đáng nhớ, không cần hành động.\n"
+                    + "Cách viết:\n"
+                    + "- text ngắn gọn, bắt đầu bằng động từ (Kiểm tra, Duyệt, Gửi, Nhắc, Nghiệm thu…), đọc riêng vẫn hiểu; KHÔNG lặp lại vị trí và tên người trong text nếu đã ghi ở area/person.\n"
+                    + "- area: hạng mục / vị trí / lô (ví dụ \"LK15 · sàn tầng 2\"), không có thì để rỗng.\n"
+                    + "- due: YYYY-MM-DD hoặc YYYY-MM-DD HH:mm, quy đổi \"mai\", \"thứ 6\", \"sáng nay\" theo ngày của tin nhắn; không có hạn thì để rỗng.\n"
+                    + "- urgent = true khi tin nhắn nói gấp, ngay, trong hôm nay, đã quá hạn, hoặc liên quan an toàn, sự cố, chất lượng.\n"
+                    + "- Gộp các tin nói cùng một việc thành một mục. Việc đã báo xong trong tin nhắn thì không tạo mục mới; nếu trùng việc đang mở thì đưa id vào done_ids.\n"
+                    + "- Không tạo lại việc đã có trong 'Việc đang mở'. Bỏ qua chào hỏi, cảm ơn, sticker, tin tự động. Chỉ dựa vào tin nhắn, không bịa.\n"
                     + "Viết tiếng Việt có dấu.\n\n# Việc đang mở\n" + open + "\n# Tin nhắn\n" + dump;
             JSONObject o = Gemini.parseObject(Gemini.generate(c, prompt, null));
             StringBuilder sum = new StringBuilder(o.optString("summary").trim());
@@ -287,6 +299,21 @@ final class Brain {
                 if (g != null && !g.optString("summary").isEmpty())
                     sum.append("\n\n• ").append(g.optString("name")).append(": ").append(g.optString("summary"));
             }
+            // Việc đang mở được báo xong trong nhóm
+            JSONArray closed = new JSONArray();
+            JSONArray di = o.optJSONArray("done_ids");
+            if (di != null) for (int i = 0; i < di.length(); i++) {
+                long xid = di.optLong(i);
+                JSONObject x = xid > 0 ? db.item(xid) : null;
+                if (x == null || !x.has("id") || x.optInt("done") == 1) continue;
+                db.setDone(xid, true);
+                Reminders.cancel(c, xid);
+                closed.put(x.optString("text"));
+            }
+            if (closed.length() > 0) {
+                sum.append("\n\n✓ Tự đánh dấu xong theo tin nhắn nhóm:");
+                for (int i = 0; i < closed.length(); i++) sum.append("\n- ").append(closed.optString(i));
+            }
             String names = String.join(", ", chats);
             if (names.length() > 60) names = names.substring(0, 60) + "…";
             long id = db.addRecord("zalo", now, 0, names, "Việc từ Zalo · " + names, sum.toString(), "", "done", "");
@@ -295,22 +322,31 @@ final class Brain {
             db.updateRecord(id, v);
             JSONArray items = o.optJSONArray("items");
             JSONArray added = new JSONArray();
-            if (items != null) for (int i = 0; i < items.length() && i < 40; i++) {
+            if (items != null) for (int i = 0; i < items.length() && i < 50; i++) {
                 JSONObject it = items.optJSONObject(i);
                 if (it == null) continue;
                 String text = it.optString("text").trim();
                 if (text.isEmpty() || db.hasOpenItem(text)) continue;
-                String kd = it.optString("kind"), due = it.optString("due");
+                String ty = it.optString("type", it.optString("kind"));
+                String kd = "lich".equals(ty) || "appointment".equals(ty) ? "appointment"
+                        : "theo_doi".equals(ty) || "commitment".equals(ty) ? "commitment"
+                        : "ghi_chu".equals(ty) || "info".equals(ty) ? "info" : "task";
+                String due = it.optString("due");
                 long rAt = Cfg.autoRemind(c) ? Reminders.auto(kd, due) : 0;
-                long iid = db.addItem(id, kd, text, it.optString("person"), due, now, rAt);
+                String grp = it.optString("group");
+                if (grp.isEmpty() && chats.size() == 1) grp = chats.get(0);
+                long iid = db.addItem(id, kd, text, it.optString("person"), due, now, rAt,
+                        Db.stOf(kd), it.optBoolean("urgent"), grp, it.optString("area"));
                 if (iid > 0 && rAt > 0) Reminders.schedule(c, iid, rAt);
                 if (iid > 0) {
                     JSONObject a = new JSONObject();
                     a.put("kind", kd); a.put("text", text); a.put("person", it.optString("person"));
-                    a.put("due", due); a.put("group", it.optString("group"));
+                    a.put("due", due); a.put("group", grp); a.put("area", it.optString("area"));
+                    a.put("urgent", it.optBoolean("urgent"));
                     added.put(a);
                 }
             }
+            res.put("closed", closed);
             for (String ch : chats) if (newest.has(ch)) last.put(ch, newest.optLong(ch));
             Cfg.setZLast(c, last);
             res.put("recordId", id);

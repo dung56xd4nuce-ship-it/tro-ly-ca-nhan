@@ -501,7 +501,8 @@ public class MainActivity extends Activity {
                     o.put("warn", "Giờ nhắc đã qua nên chưa đặt nhắc.");
                     at = 0;
                 }
-                long id = db.addItem(0, a.optString("kind", "info"), a.optString("text"), a.optString("person"), due, now, at);
+                long id = db.addItem(0, a.optString("kind", "info"), a.optString("text"), a.optString("person"), due, now, at,
+                        a.optString("st"), a.optBoolean("prio"), "", a.optString("area"));
                 o.put("id", id);
                 if (id > 0 && a.optBoolean("loud")) db.setLoud(id, true);
                 if (id > 0 && at > 0) {
@@ -534,6 +535,7 @@ public class MainActivity extends Activity {
                 return "{\"ok\":true}";
             }
             case "item.del": Reminders.cancel(this, a.getLong("id")); db.deleteItem(a.getLong("id")); return "{\"ok\":true}";
+            case "item.update": db.updateItem(a.getLong("id"), a); return "{\"ok\":true}";
             case "remind.test": Reminders.schedule(this, Reminders.TEST_ID, System.currentTimeMillis() + 10000); return "{\"ok\":true}";
             case "messages":
                 return db.messages(System.currentTimeMillis() - Math.max(1, a.optInt("hours", 24)) * 3600000L,
