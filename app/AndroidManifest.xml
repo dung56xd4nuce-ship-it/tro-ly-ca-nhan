@@ -31,7 +31,7 @@
   </queries>
   <application android:label="@string/app_name" android:icon="@drawable/ic_launcher"
       android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:allowBackup="false"
-      android:usesCleartextTraffic="false" android:extractNativeLibs="true" android:enableOnBackInvokedCallback="false">
+      android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="false">
     <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait"
         android:launchMode="singleTask"
         android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode">
@@ -40,6 +40,21 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity-alias android:name=".Talk" android:targetActivity=".MainActivity" android:exported="true"
+        android:label="Gọi Trợ Lý" android:icon="@drawable/ic_launcher">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.ASSIST" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VOICE_COMMAND" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity-alias>
     <service android:name=".CallService" android:exported="true" android:label="@string/a11y_label"
         android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter>
@@ -66,8 +81,12 @@
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
       <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
     </service>
-    <service android:name=".KeywordService" android:exported="false"
+    <service android:name=".RecService" android:exported="false"
         android:foregroundServiceType="microphone" />
+    <service android:name=".TalkTile" android:exported="true" android:label="Gọi trợ lý"
+        android:icon="@drawable/ic_stat" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    </service>
     <service android:name=".LiveService" android:exported="false"
         android:foregroundServiceType="microphone" />
     <service android:name=".AlarmService" android:exported="false"

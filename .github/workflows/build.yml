@@ -19,54 +19,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Fetch offline speech library and Vietnamese model
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p deps && cd deps
-          M=https://repo1.maven.org/maven2
-          VV=$(curl -fsSL $M/com/alphacephei/vosk-android/maven-metadata.xml | grep -oP '(?<=<release>)[^<]+')
-          echo "vosk-android $VV"
-          curl -fsSLo vosk.aar $M/com/alphacephei/vosk-android/$VV/vosk-android-$VV.aar
-          curl -fsSLo vosk.pom $M/com/alphacephei/vosk-android/$VV/vosk-android-$VV.pom
-          JV=$(grep -A3 '<artifactId>jna</artifactId>' vosk.pom | grep -oP '(?<=<version>)[^<]+' | head -1)
-          echo "jna $JV"
-          curl -fsSLo jna.aar $M/net/java/dev/jna/jna/$JV/jna-$JV.aar
-          mkdir -p vosk jna jars
-          unzip -q -o vosk.aar -d vosk
-          unzip -q -o jna.aar -d jna
-          cp vosk/classes.jar jars/vosk-android.jar
-          cp jna/classes.jar jars/jna.jar
-          if ! unzip -l jars/vosk-android.jar | grep -q 'org/vosk/Model.class'; then
-            curl -fsSLo jars/vosk.jar $M/com/alphacephei/vosk/$VV/vosk-$VV.jar
-          fi
-          mkdir -p lib/arm64-v8a
-          cp vosk/jni/arm64-v8a/*.so jna/jni/arm64-v8a/*.so lib/arm64-v8a/
-          ls -la jars lib/arm64-v8a
-          curl -fsSLo model.zip https://alphacephei.com/vosk/models/vosk-model-small-vn-0.4.zip
-          unzip -q model.zip
-          mv vosk-model-small-vn-0.4 model
-          rm -f model/README
-          curl -fsSLo spk.zip https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip
-          unzip -q spk.zip
-          mv vosk-model-spk-0.4 spk
-          rm -f spk/README
-          ls -la spk
-          du -sh model; ls model
-          python3 - <<'PY'
-          import struct
-          d = open('model/graph/Gr.fst', 'rb').read()
-          i = d.index(b'words.txt') + len(b'words.txt')
-          avail, size = struct.unpack_from('<qq', d, i); i += 16
-          out = []
-          for _ in range(size):
-              n, = struct.unpack_from('<i', d, i); i += 4
-              out.append(d[i:i + n].decode('utf-8', 'replace')); i += n + 8
-          words = sorted(w for w in out if w and not w.startswith(('<', '!', '[', '#')))
-          open('vosk-vn-words.txt', 'w', encoding='utf-8').write('\n'.join(words))
-          print('vocab', len(words))
-          PY
-
       - name: Build APK
         shell: bash
         run: |
@@ -80,11 +32,7 @@ jobs:
           W=build; rm -rf $W
           mkdir -p $W/assets $W/gen $W/classes $W/dex
           cp app/index.html $W/assets/index.html
-          cp -r deps/model $W/assets/vosk-vn
-          cp deps/vosk-vn-words.txt $W/assets/vosk-vn-words.txt
-          cp -r deps/spk $W/assets/vosk-spk
-          CP="$AJAR:$(ls deps/jars/*.jar | tr '\n' ':')"
-          JARS=$(ls deps/jars/*.jar | tr '\n' ' ')
+          CP="$AJAR"
 
           "$BT/aapt2" compile --dir app/res -o $W/res.zip
           "$BT/aapt2" link -o $W/base.apk -I "$AJAR" --manifest app/AndroidManifest.xml -A $W/assets \
@@ -93,10 +41,8 @@ jobs:
           javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -classpath "$CP" -d $W/classes \
             $(find app/src $W/gen -name '*.java')
           (cd $W/classes && jar cf ../classes.jar .)
-          "$BT/d8" --lib "$AJAR" --min-api 31 --release --output $W/dex $W/classes.jar $JARS
+          "$BT/d8" --lib "$AJAR" --min-api 31 --release --output $W/dex $W/classes.jar
           (cd $W/dex && zip -q -j ../base.apk classes*.dex)
-          mkdir -p $W/lib && cp -r deps/lib/arm64-v8a $W/lib/
-          (cd $W && zip -q -r base.apk lib)
           "$BT/zipalign" -f -p 4 $W/base.apk $W/aligned.apk
           base64 -d app/keystore.b64 > $W/release.jks
           "$BT/apksigner" sign --ks $W/release.jks --ks-pass pass:android --key-pass pass:android \

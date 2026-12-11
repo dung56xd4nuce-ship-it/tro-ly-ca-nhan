@@ -67,7 +67,6 @@ final class Pause {
         if (pause) {
             boolean a11y = a11yEnabled(c) || CallService.inst != null;
             Cfg.sp(c).edit().putBoolean("paused", true).putBoolean("a11yWasOn", a11y).commit();
-            KeywordService.stop(c);
             if (Rec.active()) Rec.stop(c);
             AlarmService.stop(c);
             NotifService ns = NotifService.inst;
@@ -87,7 +86,6 @@ final class Pause {
         } catch (Exception ignored) { }
         boolean done = true;
         if (Cfg.sp(c).getBoolean("a11yWasOn", false) && !a11yEnabled(c)) done = setA11y(c, true);
-        if (Cfg.hotword(c)) KeywordService.start(c);
         MainActivity.notifyJs("perms");
         MainActivity.notifyJs("pause");
         PauseTile.refresh(c);

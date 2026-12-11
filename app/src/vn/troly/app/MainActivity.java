@@ -212,10 +212,29 @@ public class MainActivity extends Activity {
     }
 
     /** Được gọi bằng từ khóa: bật màn hình (kể cả khi khóa) và vào chế độ nói chuyện. */
+    static final String WAKE = "vn.troly.app.WAKE";
+
+    /** Mở bằng: biểu tượng "Gọi Trợ Lý" (Hey Google, mở Gọi Trợ Lý), giữ nút nguồn (ứng dụng trợ lý), ô gạt nhanh. */
+    private static boolean isWake(Intent i) {
+        if (i == null || i.getBooleanExtra("wakeDone", false)) return false;
+        String a = i.getAction();
+        if (WAKE.equals(a) || Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)
+                || "android.intent.action.SEARCH_LONG_PRESS".equals(a)) return true;
+        android.content.ComponentName cn = i.getComponent();
+        return cn != null && cn.getClassName().endsWith(".Talk");
+    }
+
     private void handleWake(Intent i) {
-        if (i == null || !KeywordService.ACTION_WAKE.equals(i.getAction())) return;
-        i.setAction(null);
-        Notif.cancel(this, KeywordService.WAKE_NOTIF);
+        if (!isWake(i)) return;
+        i.putExtra("wakeDone", true);
+        if (Rec.active() && "note".equals(Rec.kind())) {
+            // Đang ghi âm lặng lẽ: gọi trợ lý = dừng và lưu.
+            Rec.stop(this);
+            Rec.buzz(this, new long[]{0, 60, 80, 60});
+            if (web != null) web.evaluateJavascript("window.onWakeStop && window.onWakeStop()", null);
+            return;
+        }
+        if (Pause.paused(this)) return;
         wokeUp = true;
         setShowWhenLocked(true);
         setTurnScreenOn(true);
@@ -251,7 +270,6 @@ public class MainActivity extends Activity {
             if (ps != null) sm.registerListener(prox, ps, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
         } catch (Exception ignored) { }
         current = this;
-        if (!Pause.paused(this) && Cfg.hotword(this) && ("off".equals(KeywordService.state) || "error".equals(KeywordService.state))) KeywordService.start(this);
         notifyJs("perms");
         notifyJs("records");
     }
@@ -357,6 +375,9 @@ public class MainActivity extends Activity {
                     .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.AppPermissionsEditorActivity")
                     .putExtra("extra_pkgname", getPackageName());
             tries = new Intent[]{mi, mi2, details};
+        } else if ("assist".equals(what)) {
+            tries = new Intent[]{new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+                    new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS), details};
         } else if ("autostart".equals(what)) {
             Intent mi = new Intent().setComponent(new ComponentName("com.miui.securitycenter",
                     "com.miui.permcenter.autostart.AutoStartManagementActivity"));
@@ -542,50 +563,21 @@ public class MainActivity extends Activity {
                         a.optString("person"), a.optInt("limit", 40));
             case "rec.state": {
                 JSONObject o = new JSONObject();
-                if (KeywordService.capturing()) {
-                    o.put("active", true); o.put("kind", "kw"); o.put("since", KeywordService.captureStart);
-                } else {
-                    o.put("active", Rec.active()); o.put("kind", Rec.kind()); o.put("since", Rec.startedAt());
-                }
+                o.put("active", Rec.active()); o.put("kind", Rec.kind()); o.put("since", Rec.startedAt());
                 return o;
             }
-            case "kw.state": {
-                JSONObject o = new JSONObject();
-                o.put("on", Cfg.hotword(this)); o.put("state", KeywordService.state);
-                o.put("detail", KeywordService.detail); o.put("heard", KeywordService.heard);
-                return o;
-            }
-            case "kw.set": {
-                final boolean on = a.optBoolean("on");
-                Cfg.sp(this).edit().putBoolean("hotword", on).commit();
-                if (on) {
-                    final boolean[] ok = {false};
-                    final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
-                    runOnUiThread(() -> { ok[0] = KeywordService.start(MainActivity.this); latch.countDown(); });
-                    latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
-                    return new JSONObject().put("ok", ok[0]).put("detail", KeywordService.detail);
+            case "kw.captureStart": {
+                // Lệnh ghi âm trong hội thoại: ghi lặng lẽ, rung 1 lần, tắt màn hình.
+                final boolean[] ok = {false};
+                final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                runOnUiThread(() -> { ok[0] = Rec.start(MainActivity.this, "note", null); latch.countDown(); });
+                latch.await(4, java.util.concurrent.TimeUnit.SECONDS);
+                if (ok[0]) {
+                    Rec.buzz(this, new long[]{0, 90});
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(CallService::lockScreen, 700);
                 }
-                KeywordService.stop(this);
-                return "{\"ok\":true}";
+                return new JSONObject().put("ok", ok[0]);
             }
-            case "kw.check": {
-                JSONObject o = new JSONObject();
-                for (String k : new String[]{"wake", "start", "stop"}) {
-                    java.util.List<String> miss = KeywordService.unknownWords(this, a.optString(k));
-                    if (!miss.isEmpty()) o.put(k, new org.json.JSONArray(miss));
-                }
-                return o;
-            }
-            case "kw.enroll.info": return Enroll.info(this);
-            case "kw.enroll.status": return Enroll.status();
-            case "kw.enroll.take": {
-                String k = a.optString("key");
-                if (!java.util.Arrays.asList(KwModel.KEYS).contains(k)) throw new IllegalArgumentException("Sai từ khóa");
-                Enroll.start(this, k);
-                return Enroll.status();
-            }
-            case "kw.enroll.clear": KwModel.clear(this, a.optString("key")); return "{\"ok\":true}";
-            case "kw.captureStart": return new JSONObject().put("ok", KeywordService.requestCapture(this));
             case "audio.save": {
                 // Lưu đoạn nghe thử (PCM 16-bit, 24 kHz, mono) thành file WAV trong thư mục Tải xuống.
                 byte[] pcm = android.util.Base64.decode(a.optString("pcm"), android.util.Base64.DEFAULT);
@@ -656,10 +648,8 @@ public class MainActivity extends Activity {
                 notifyJs("records");
                 return "{\"ok\":true}";
             }
-            case "kw.log": return KwLog.all(this);
-            case "kw.log.clear": KwLog.clear(this); return "{\"ok\":true}";
             case "kw.stopCapture":
-                startService(new Intent(this, KeywordService.class).setAction(KeywordService.STOP_CAPTURE));
+                runOnUiThread(() -> Rec.stop(MainActivity.this));
                 return "{\"ok\":true}";
             case "note.start": {
                 final boolean[] ok = {false};

@@ -308,42 +308,17 @@
   </div>
   <div class="hint" id="voiceMsg">Chọn giọng nền gần với ý anh nhất rồi bấm Nghe thử. Lời định hướng giúp chỉnh vùng miền, tuổi, cảm xúc; mức giống thật tùy mô hình.</div>
 
-  <h2 class="sec">Nghe từ khóa (ghi âm rảnh tay)</h2>
-  <label class="sw"><input type="checkbox" id="kwOn"> Bật nghe từ khóa</label>
-  <div class="note" id="kwBox" style="margin-top:10px">
-    <div id="kwStatus">Đang tắt</div>
-    <div class="hint" id="kwHeard"></div>
+  <h2 class="sec">Gọi trợ lý không cần chạm</h2>
+  <div class="note" style="margin-top:6px;line-height:1.55">
+    <b>1. Nói "Hey Google, mở Gọi Trợ Lý"</b> — dùng bộ nghe của Google (chính xác, chạy cả khi tắt màn hình). App có thêm biểu tượng <b>"Gọi Trợ Lý"</b>: mở biểu tượng này là trợ lý nghe ngay.<br>
+    <b>2. Giữ nút nguồn</b> — chọn Trợ Lý Cá Nhân làm "Ứng dụng trợ lý kỹ thuật số" của máy, sau đó giữ nút nguồn là trợ lý nghe ngay. Đang ghi âm thì giữ nút nguồn sẽ dừng và lưu.<br>
+    <b>3. Ô gạt nhanh "Gọi trợ lý"</b> trên thanh điều khiển nhanh (kéo xuống, bấm sửa để thêm ô). Ô "Trợ lý" cạnh đó vẫn là công tắc tạm dừng.
   </div>
-  <details class="note" id="kwLogBox" style="margin-top:10px">
-    <summary style="font-weight:600">Nhật ký nghe từ khóa (20 lần gần nhất)</summary>
-    <div id="kwLog" style="margin-top:8px"></div>
-    <button class="btn" id="kwLogClear" style="margin-top:8px">Xóa nhật ký</button>
-  </details>
-  <div class="hint">Khi máy đang phát phim, nhạc, app tạm ngừng nghe từ khóa gọi trợ lý để không bị bật nhầm.</div>
-  <label for="kwWake">Từ khóa gọi trợ lý (mở app và nói chuyện)</label>
-  <input id="kwWake" placeholder="trợ lý ơi">
+  <div class="bar"><button class="btn primary" id="setAssist">Đặt làm ứng dụng trợ lý (giữ nút nguồn)</button></div>
+  <div class="hint">Trong màn hình mở ra, chọn "Ứng dụng trợ lý kỹ thuật số" → Trợ Lý Cá Nhân. Nếu giữ nút nguồn vẫn hiện menu tắt máy: vào Cài đặt máy, gõ tìm "nút nguồn" và chọn giữ nút nguồn để mở trợ lý.</div>
   <label for="kwStart">Câu lệnh ghi âm (nói khi đang trò chuyện với trợ lý)</label>
   <input id="kwStart" placeholder="trợ lý ghi âm">
-  <label for="kwStop">Từ khóa dừng ghi âm (app nghe trong lúc đang ghi)</label>
-  <input id="kwStop" placeholder="trợ lý dừng ghi">
-  <h2 class="sec" style="margin-top:22px">Dạy từ khóa bằng giọng anh</h2>
-  <div class="hint" style="margin-top:0">Nói mỗi cụm 3–5 lần để app quen giọng anh. Sau đó app chỉ nhận khi lời nói giống giọng mẫu, nên ít bỏ sót mà cũng ít nhận nhầm. Nếu thường dùng ở công trường, nên ghi vài mẫu ở đó.</div>
-  <label class="sw" style="margin-top:4px"><input type="checkbox" id="kwOwner"> Chỉ nhận lệnh từ giọng của anh</label>
-  <div class="hint" id="ownerStatus"></div>
-  <div class="hint"><b>Cách ghi âm rảnh tay:</b> gọi trợ lý → nói câu lệnh ghi âm → máy rung 1 lần, tắt màn hình và ghi lặng lẽ → nói từ khóa dừng → máy rung 2 lần, lưu vào Sổ ghi. Khi đang chờ, app chỉ nghe từ khóa gọi trợ lý.</div>
-  <div class="hint">Khi ra lệnh, nói từ khóa <b>tách riêng</b>: ngừng một nhịp trước và sau, không nói liền trong câu. Từ khóa lẫn trong câu nói khác sẽ bị bỏ qua.</div>
-  <div id="enrollList"></div>
-  <div class="note" id="enrollMsg" style="display:none;font-size:16px;white-space:pre-line"></div>
-  <label for="kwSens">Độ nhạy</label>
-  <select id="kwSens">
-    <option value="cao">Cao: dễ nhận, có thể nhận nhầm</option>
-    <option value="vua">Vừa (khuyên dùng)</option>
-    <option value="thap">Thấp: phải nói rõ, ít nhận nhầm</option>
-  </select>
-  <div class="hint">Dòng "Vừa nghe được" hiện độ tin của mỗi lần nghe. Nếu nói đúng mà hay bị "thấp, bỏ qua" thì tăng độ nhạy; nếu app tự bật khi không gọi thì giảm.</div>
-  <label class="sw"><input type="checkbox" id="kwVibrate"> Rung nhẹ khi nhận từ khóa</label>
-  <div class="hint">Để app tự bật lên khi gọi, cần bật quyền "Hiện trên ứng dụng khác" ở mục Quyền phía trên và "Mở cửa sổ mới khi chạy nền" trong Quyền khác (Xiaomi). Trợ lý tự tắt sau khoảng 40 giây không ai nói và trả lại màn hình trước đó.</div>
-  <div class="hint">App nhận từ khóa ngay trên máy, không gửi âm thanh xung quanh đi đâu và không phát ra tiếng. Chỉ đoạn ghi giữa hai từ khóa mới được gửi Gemini để chép lời, rồi lưu vào Sổ ghi. Nên chọn cụm 3–4 tiếng ít gặp trong câu nói thường ngày. Dòng "Vừa nghe được" ở trên giúp anh kiểm tra máy nhận đúng chưa. Chế độ này tốn pin hơn; tự tạm dừng khi đang gọi điện hoặc nói chuyện với trợ lý.</div>
+  <div class="hint">Nói câu lệnh này trong lúc nói chuyện với trợ lý: máy rung 1 lần, tắt màn hình và ghi lặng lẽ. Dừng: giữ nút nguồn, mở "Gọi Trợ Lý", hoặc bấm nút đỏ trên màn hình chính → máy rung 2 lần và lưu vào Sổ ghi.</div>
 
   <h2 class="sec">Ghi nhận tự động</h2>
   <label class="sw"><input type="checkbox" id="autoRecord"> Tự ghi âm khi có cuộc gọi điện thoại</label>
@@ -1391,7 +1366,7 @@ function startRecording(){
   if (session){ session.muted = true; session.stopPlayback(); session.stop(); }
   const r = B('kw.captureStart') || {};
   if (!r.ok) setState('off', 'Chưa ghi âm được', 'Kiểm tra quyền Micro hoặc công tắc tạm dừng.');
-  else setState('off', '● Đang ghi âm', 'Nói «' + (cfg.kwStop || 'trợ lý dừng ghi') + '» để dừng.');
+  else setState('off', '● Đang ghi âm', 'Giữ nút nguồn hoặc bấm nút đỏ để dừng và lưu.');
   setTimeout(renderRecBtn, 1500);
 }
 const kwNorm = t => ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
@@ -1449,7 +1424,7 @@ $('logChips').addEventListener('click', e => {
 function renderRecBtn(){
   const st = B('rec.state');
   $('recBadge').classList.toggle('on', !!st.active);
-  $('recBadge').textContent = st.kind === 'call' ? '● Đang ghi cuộc gọi' : (st.kind === 'kw' ? '● Đang ghi (từ khóa)' : '● Đang ghi âm');
+  $('recBadge').textContent = st.kind === 'call' ? '● Đang ghi cuộc gọi' : '● Đang ghi âm';
   const nb = $('noteBtn');
   const mine = st.active && (st.kind === 'note' || st.kind === 'kw');
   nb.classList.toggle('rec', mine);
@@ -1830,7 +1805,6 @@ const PERMS = [
   ['post', 'Hiện thông báo', 'Báo khi đang ghi âm và khi đã lưu xong.', null],
   ['exact', 'Báo thức đúng giờ', 'Để nhắc việc kêu đúng phút, kể cả khi máy đang ngủ.', 'exact'],
   ['fullscreen', 'Hiện toàn màn hình', 'Để màn hình nhắc việc tự bật lên khi máy khóa.', 'fullscreen'],
-  ['overlay', 'Hiện trên ứng dụng khác', 'Để gọi "trợ lý ơi" là app tự bật lên.', 'overlay'],
   ['contacts', 'Danh bạ', 'Để tìm người theo tên khi anh nhờ gọi điện.', null],
   ['callPhone', 'Gọi điện', 'Để gọi luôn khi anh ra lệnh, không cần chạm tay.', null]
 ];
@@ -1867,102 +1841,13 @@ function renderSettings(){
   $('dailyTime').value = cfg.dailyTime || '21:00';
   $('autoRemind').checked = cfg.autoRemind !== false; $('clockBackup').checked = !!cfg.clockBackup;
   $('remindInSilent').checked = !!cfg.remindInSilent;
-  $('kwWake').value = cfg.kwWake || ''; $('kwOn').checked = !!cfg.hotword; $('kwStart').value = cfg.kwStart || ''; $('kwStop').value = cfg.kwStop || '';
-  $('kwVibrate').checked = cfg.kwVibrate !== false;
-  $('kwSens').value = cfg.kwSens || 'vua';
-  $('kwOwner').checked = cfg.kwOwner !== false;
-  renderEnroll();
-  renderKw();
+  $('kwStart').value = cfg.kwStart || '';
 }
 $('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800); };
 $('openAuto').onclick = () => B('open', { what: 'autostart' });
 $('openBattery').onclick = () => B('open', { what: 'battery' });
 $('openApp').onclick = () => B('open', { what: 'app' });
-const ENROLL_NAMES = { wake: 'Gọi trợ lý', start: 'Bắt đầu ghi', stop: 'Dừng ghi' };
-// Cách dùng: gọi trợ lý → nói câu lệnh ghi âm → (máy rung, tắt màn hình, ghi) → nói từ khóa dừng.
-let enrollPoll = 0;
-function renderEnroll(){
-  const st = B('kw.enroll.status') || {};
-  const info = B('kw.enroll.info') || {};
-  const ow = info.owner || {};
-  $('ownerStatus').textContent = !ow.hasModel ? 'Máy chưa có mô hình nhận giọng.'
-    : ow.ready ? '✓ Đã có vân giọng của anh (' + ow.n + ' lần nói). Người khác nói từ khóa sẽ bị bỏ qua.'
-    : 'Cần dạy tổng cộng ít nhất 3 lần nói (bất kỳ từ khóa nào) để app nhận ra giọng anh. Hiện có ' + (ow.n || 0) + '.';
-  const box = $('enrollList'); box.textContent = '';
-  ['wake', 'stop'].forEach(k => {
-    const i = info[k] || { n: 0, need: 3 };
-    const row = el('div', 'perm');
-    row.appendChild(el('div', 'dot' + (i.ready ? ' ok' : '')));
-    const x = el('div', 'x');
-    x.appendChild(el('b', '', ENROLL_NAMES[k] + ': «' + (i.phrase || '') + '»'));
-    x.appendChild(el('span', '', i.stale ? 'Đã đổi cụm từ, cần dạy lại' : i.ready
-      ? i.n + ' mẫu · đang so theo giọng anh' : (i.n ? i.n + '/' + i.need + ' mẫu' : 'Chưa dạy')));
-    row.appendChild(x);
-    const go = el('button', 'btn' + (i.ready ? '' : ' primary'), st.busy && st.key === k ? 'Đang nghe…' : (i.n ? 'Thêm mẫu' : 'Ghi mẫu'));
-    go.disabled = !!st.busy;
-    go.onclick = () => enrollTake(k);
-    row.appendChild(go);
-    if (i.n || i.stale){
-      const del = el('button', 'del', '×'); del.setAttribute('aria-label', 'Xóa mẫu');
-      del.onclick = () => {
-        if (!del.dataset.armed){ del.dataset.armed = '1'; del.textContent = 'Xóa?'; setTimeout(() => { del.dataset.armed = ''; del.textContent = '×'; }, 2500); return; }
-        B('kw.enroll.clear', { key: k }); renderEnroll();
-      };
-      row.appendChild(del);
-    }
-    box.appendChild(row);
-  });
-  const m = $('enrollMsg');
-  if (st.msg && (st.busy || st.phase === 'done')){
-    m.style.display = 'block'; m.textContent = st.msg;
-    m.style.borderColor = st.busy ? 'var(--wait)' : (st.ok ? 'var(--listen)' : 'var(--err)');
-  }
-  if (!st.busy && enrollPoll){ clearInterval(enrollPoll); enrollPoll = 0; }
-}
-function enrollTake(k){
-  const clash = kwClash();
-  if (clash){ alert(clash); return; }
-  B('config.set', { kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwWake: $('kwWake').value.trim() });
-  const miss = B('kw.check', { wake: $('kwWake').value, start: $('kwStart').value, stop: $('kwStop').value }) || {};
-  if (miss[k]){ alert('Máy không biết từ "' + miss[k].join('", "') + '". Hãy đổi từ khóa này trước khi dạy.'); return; }
-  B('kw.enroll.take', { key: k });
-  renderEnroll();
-  if (!enrollPoll) enrollPoll = setInterval(renderEnroll, 150);
-}
-const KW_STATE = { off: 'Đang tắt', loading: 'Đang nạp mô hình tiếng Việt (lần đầu mất vài giây)…', listening: '🟢 Đang nghe từ khóa',
-  capturing: '🔴 Đang ghi âm', paused: '⏸ Tạm dừng', error: '⚠ Có lỗi' };
-function renderKwLog(){
-  const list = B('kw.log') || [];
-  const box = $('kwLog'); box.textContent = '';
-  if (!list.length){ box.appendChild(el('div', 'hint', 'Chưa có lần nào.')); return; }
-  list.forEach(x => {
-    const row = el('div', '', ''); row.style.cssText = 'padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4';
-    row.appendChild(el('div', '', (x.ok ? '✅ ' : '⛔ ') + fmtTs(x.ts) + ' · "' + x.heard + '"'));
-    row.appendChild(el('div', 'hint', x.detail)).style.marginTop = '2px';
-    box.appendChild(row);
-  });
-}
-function renderKw(){
-  if ($('kwLogBox').open) renderKwLog();
-  const k = B('kw.state') || {};
-  const on = !!k.on;
-  $('kwStatus').textContent = (on || k.state === 'error' ? (KW_STATE[k.state] || k.state) : 'Đang tắt') + (k.detail && on ? ' · ' + k.detail : '');
-  $('kwHeard').textContent = on && k.heard ? 'Vừa nghe được: "' + k.heard + '"' : '';
-}
-setInterval(() => { if ($('vSet').classList.contains('on')) renderKw(); }, 1000);
-$('kwLogBox').addEventListener('toggle', () => { if ($('kwLogBox').open) renderKwLog(); });
-$('kwLogClear').onclick = () => { B('kw.log.clear'); renderKwLog(); };
-$('kwSens').onchange = () => B('config.set', { kwSens: $('kwSens').value });
-$('kwOwner').onchange = () => B('config.set', { kwOwner: $('kwOwner').checked });
-$('kwOn').onchange = () => {
-  const on = $('kwOn').checked;
-  if (on){
-    B('config.set', { kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked, kwWake: $('kwWake').value.trim() });
-  }
-  const r = B('kw.set', { on });
-  if (on && r && r.ok === false){ $('kwOn').checked = false; B('kw.set', { on: false }); }
-  setTimeout(renderKw, 300);
-};
+$('setAssist').onclick = () => B('open', { what: 'assist' });
 function renderHi(){
   const on = !!cfg.hiAcc;
   $('hiTog').textContent = on ? '🎯 Chính xác cao: BẬT' : '🎯 Chính xác cao: tắt';
@@ -1992,7 +1877,7 @@ $('pauseTog').onclick = () => {
   const paused = (B('pause.get') || {}).paused;
   const r = B('pause.set', { on: !paused }) || {};
   vibrate(20);
-  renderPause(); renderPerms(); renderKw();
+  renderPause(); renderPerms();
   if (r.needA11y) $('pauseHint').textContent = 'Máy đã mở trang Trợ năng: chạm "Trợ Lý Cá Nhân: ghi âm cuộc gọi" và gạt bật lại.';
 };
 $('resumeLink').onclick = () => { show('vSet'); };
@@ -2076,14 +1961,6 @@ $('testRemind').onclick = () => {
   setTimeout(() => { b.textContent = 'Thử nhắc sau 10 giây'; }, 12000);
 };
 $('getKey').onclick = () => { if (native) B('openUrl', { url: 'https://aistudio.google.com/apikey' }); else window.open('https://aistudio.google.com/apikey', '_blank'); };
-const kwN = t => ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
-  .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(w => /[^aeiouy]y$/.test(w) ? w.slice(0, -1) + 'i' : w).join(' ') + ' ';
-function kwClash(){
-  const w = kwN($('kwWake').value || 'trợ lý ơi'), a = kwN($('kwStart').value || 'trợ lý ghi âm'), b = kwN($('kwStop').value || 'trợ lý dừng ghi');
-  if (w === a || w === b || a === b) return 'Ba từ khóa phải khác nhau.';
-  if (b.startsWith(w)) return 'Từ khóa gọi trợ lý đang là phần đầu của từ khóa dừng ghi. Hãy đổi một trong hai.';
-  return '';
-}
 $('saveSet').onclick = () => {
   B('config.set', {
     key: $('key').value.replace(/\s+/g, ''), name: $('name').value.trim(),
@@ -2094,17 +1971,8 @@ $('saveSet').onclick = () => {
     dict: $('dict').value, hiAcc: $('hiAcc').checked,
     voice: $('voice').value, voiceStyle: $('voiceStyle').value.trim() || DEF_STYLE,
     autoRemind: $('autoRemind').checked, clockBackup: $('clockBackup').checked, remindInSilent: $('remindInSilent').checked,
-    kwStart: $('kwStart').value.trim(), kwStop: $('kwStop').value.trim(), kwVibrate: $('kwVibrate').checked,
-    kwWake: $('kwWake').value.trim(), kwSens: $('kwSens').value
+    kwStart: $('kwStart').value.trim()
   });
-  const clash = kwClash();
-  if (clash) alert(clash);
-  else {
-    const miss = B('kw.check', { wake: $('kwWake').value, start: $('kwStart').value, stop: $('kwStop').value }) || {};
-    const names = { wake: 'gọi trợ lý', start: 'bắt đầu ghi', stop: 'dừng ghi' };
-    const bad = Object.keys(names).filter(k => miss[k]).map(k => 'Từ khóa ' + names[k] + ': máy không biết từ "' + miss[k].join('", "') + '"');
-    if (bad.length) alert(bad.join('\n') + '\nHãy đổi sang từ khác, nếu không từ khóa đó sẽ không nhận được.');
-  }
   cfg = B('config.get');
   const b = $('saveSet'); b.textContent = 'Đã lưu ✓';
   setTimeout(() => { b.textContent = 'Lưu cài đặt'; }, 1500);
@@ -2202,9 +2070,7 @@ try { tAll = B('items', { limit: 1500 }) || []; renderStats(); } catch (e) {}
 // ---------- sự kiện từ Android ----------
 window.onNative = what => {
   if (what === 'rec'){ renderRecBtn(); }
-  if (what === 'kw' && $('vSet').classList.contains('on')) renderKw();
-  if (what === 'enroll' && $('vSet').classList.contains('on')) renderEnroll();
-  if (what === 'pause'){ renderPause(); if ($('vSet').classList.contains('on')) { renderPerms(); renderKw(); } }
+  if (what === 'pause'){ renderPause(); if ($('vSet').classList.contains('on')) renderPerms(); }
   if (what === 'records'){
     if ($('vLog').classList.contains('on')) renderLog();
     if ($('vTasks').classList.contains('on')) renderTasks(); else { tAll = B('items', { limit: 1500 }) || []; renderStats(); }
@@ -2217,7 +2083,13 @@ window.onNative = what => {
 window.endLive = () => { if (session) session.stop(); };
 window.onWake = () => {
   closeDetail(); show('vTalk');
-  if (!session) startSession('Anh vừa gọi em bằng từ khóa. Chỉ đáp ngắn đúng một chữ "Dạ" rồi im lặng chờ anh nói, không chào hỏi thêm.', true);
+  if (!session) startSession('Anh vừa gọi em. Chỉ đáp ngắn đúng một chữ "Dạ" rồi im lặng chờ anh nói, không chào hỏi thêm.', true);
+};
+// Gọi trợ lý trong lúc đang ghi âm lặng lẽ: dừng và lưu.
+window.onWakeStop = () => {
+  vibrate([60, 80, 60]);
+  setState('off', 'Đã lưu bản ghi', 'Đang chép lời và phân tích, xem trong tab Sổ ghi.');
+  setTimeout(renderRecBtn, 300);
 };
 window.onAndroidBack = () => {
   if ($('cam').classList.contains('on')){ closeCam(); return true; }

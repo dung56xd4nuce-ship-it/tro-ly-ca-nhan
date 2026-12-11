@@ -36,7 +36,6 @@ public class CallService extends AccessibilityService {
         am.addOnModeChangedListener(getMainExecutor(), listener);
         Daily.schedule(this);
         Reminders.rescheduleAll(this);
-        if (Cfg.hotword(this) && "off".equals(KeywordService.state)) KeywordService.start(this);
         Brain.kick(this);
         check();
         MainActivity.notifyJs("perms");

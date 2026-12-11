@@ -27,6 +27,13 @@ final class Rec {
     private Rec() {}
 
     static synchronized boolean active() { return mr != null; }
+
+    static void buzz(Context c, long[] pattern) {
+        try {
+            android.os.VibratorManager vm = (android.os.VibratorManager) c.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            vm.getDefaultVibrator().vibrate(android.os.VibrationEffect.createWaveform(pattern, -1));
+        } catch (Exception ignored) { }
+    }
     static synchronized String kind() { return mr == null ? "" : kind; }
     static synchronized long startedAt() { return mr == null ? 0 : startTs; }
 
@@ -84,7 +91,7 @@ final class Rec {
                 if ("call".equals(k)) {
                     Notif.show(c, Notif.ID_REC, "Đang ghi âm cuộc gọi", "Bật loa ngoài để thu rõ giọng đầu bên kia.", true);
                 } else {
-                    Notif.show(c, Notif.ID_REC, "Đang ghi âm ghi chú", "Mở app để dừng.", true);
+                    RecService.start(c);
                 }
                 MainActivity.notifyJs("rec");
                 return true;
@@ -115,6 +122,7 @@ final class Rec {
         try { mr.release(); } catch (Exception ignored) { }
         mr = null;
         Notif.cancel(c, Notif.ID_REC);
+        RecService.stop(c);
         long dur = (System.currentTimeMillis() - startTs) / 1000;
         File f = file;
         file = null;
