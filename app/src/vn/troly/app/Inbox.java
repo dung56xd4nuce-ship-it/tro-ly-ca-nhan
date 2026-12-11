@@ -34,9 +34,10 @@ public class Inbox extends BroadcastReceiver {
         PendingIntent pi = PendingIntent.getBroadcast(c, 7, new Intent(c, Inbox.class).setAction(ACTION),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         am.cancel(pi);
-        if (topic(c).isEmpty()) return;
-        am.setInexactRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 60000L,
-                AlarmManager.INTERVAL_HALF_HOUR, pi);
+        int every = Cfg.sp(c).getInt("ntfyEvery", 30);
+        if (topic(c).isEmpty() || every <= 0) return;
+        long ms = Math.max(15, every) * 60000L;
+        am.setInexactRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + ms, ms, pi);
     }
 
     @Override

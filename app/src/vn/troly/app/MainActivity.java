@@ -711,7 +711,7 @@ public class MainActivity extends Activity {
             case "inbox.get": {
                 JSONObject o = new JSONObject();
                 o.put("topic", Inbox.topic(MainActivity.this)); o.put("last", Cfg.sp(MainActivity.this).getLong("ntfyLast", 0));
-                o.put("job", Inbox.job);
+                o.put("job", Inbox.job); o.put("every", Cfg.sp(MainActivity.this).getInt("ntfyEvery", 30));
                 return o;
             }
             case "inbox.set": {
@@ -721,6 +721,10 @@ public class MainActivity extends Activity {
                 if (!t.isEmpty()) Inbox.checkAsync(this, true);
                 return new JSONObject().put("topic", t);
             }
+            case "inbox.every":
+                Cfg.sp(this).edit().putInt("ntfyEvery", a.optInt("every", 30)).apply();
+                Inbox.schedule(this);
+                return "{\"ok\":true}";
             case "inbox.check":
                 if (Inbox.topic(this).isEmpty()) return "{\"ok\":false,\"msg\":\"Chưa nhập mã hộp thư.\"}";
                 Inbox.checkAsync(this, true);

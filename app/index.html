@@ -109,7 +109,7 @@
   .b.f{color:var(--speak);border-color:var(--speak)}
   .b.n{color:var(--wait);border-color:var(--wait)}
   .late{color:var(--err)}
-  .sumbar{display:grid;grid-template-columns:1.2fr 1fr;gap:8px;margin:2px 0 6px}
+  .sumbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:2px 0 6px}
   .sumbar .btn{padding:11px 6px;font-size:14px;font-weight:600}
   #tSumHint{margin:0 0 8px}
   .item.new{background:linear-gradient(90deg,rgba(76,141,255,.16),transparent 70%)}
@@ -215,8 +215,9 @@
 
 <section class="view" id="vTasks">
   <div class="sumbar">
-    <button class="btn primary" id="tZalo">💬 Tổng hợp nhóm Zalo</button>
-    <button class="btn" id="tDaily">📅 Tổng hợp cả ngày</button>
+    <button class="btn primary" id="tZalo">💬 Nhóm Zalo</button>
+    <button class="btn primary" id="tInbox">📥 Hộp thư AI</button>
+    <button class="btn" id="tDaily">📅 Cả ngày</button>
   </div>
   <div class="hint" id="tSumHint" hidden></div>
   <div class="stats" id="tStats"></div>
@@ -347,7 +348,15 @@
   <div class="hint" style="margin-top:0">Dùng khi một trợ lý AI khác (ví dụ Antigravity) tổng hợp Zalo và gửi vào nhóm của riêng anh: tin anh tự gửi không có thông báo nên app không thấy. Trợ lý đó gửi thêm một bản tới mã hộp thư dưới đây; app tự lấy khi mở app và khoảng mỗi 30 phút, rồi chia thành task trong tab Việc.</div>
   <label for="ntfyTopic">Mã hộp thư (ntfy)</label>
   <input id="ntfyTopic" placeholder="troly-…" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <div class="bar"><button class="btn primary" id="ntfySave">Lưu và kiểm tra ngay</button></div>
+  <div class="bar"><button class="btn primary" id="ntfySave">Lưu và lấy ngay</button></div>
+  <label for="ntfyEvery">Tự lấy tin mới</label>
+  <select id="ntfyEvery">
+    <option value="15">Mỗi 15 phút</option>
+    <option value="30">Mỗi 30 phút</option>
+    <option value="60">Mỗi 1 giờ</option>
+    <option value="0">Tắt (chỉ lấy khi mở app hoặc bấm nút)</option>
+  </select>
+  <div class="hint">Lấy ngay bất kỳ lúc nào: bấm <b>📥 Hộp thư AI</b> ở đầu tab Việc, hoặc nói với trợ lý "lấy bản tổng hợp mới". App cũng tự lấy mỗi lần mở app.</div>
   <div class="hint" id="ntfyStatus"></div>
   <div class="hint">Mã hộp thư giống mật khẩu: ai có mã đều đọc được nội dung gửi vào. Không chia sẻ mã cho người khác.</div>
 
@@ -457,7 +466,8 @@ const mock = (() => {
       case 'zalo.job': return st.zjob || {};
       case 'inbox.get': return { topic: st.ntfy || '', last: st.ntfyLast || 0, job: st.ijob || {} };
       case 'inbox.set': st.ntfy = a.topic; st.ijob = { running: true }; setTimeout(() => { st.ijob = { n: 1, items: [{ kind: 'task', text: 'x' }] }; st.ntfyLast = Date.now(); window.onNative && window.onNative('inbox'); }, 800); return { topic: a.topic };
-      case 'inbox.check': return { ok: !!st.ntfy };
+      case 'inbox.check': if (st.ntfy){ st.ijob = { running: true }; setTimeout(() => { st.ijob = { n: 0, msg: 'Chưa có bản tổng hợp mới.' }; window.onNative && window.onNative('inbox'); }, 600); } return { ok: !!st.ntfy, msg: st.ntfy ? '' : 'Chưa nhập mã hộp thư.' };
+      case 'inbox.every': st.every = a.every; return { ok: true };
       case 'daily.run': st.djob = { running: true }; setTimeout(() => { st.djob = { running: false, finished: Date.now(), items: [{ kind: 'done', text: 'Chốt khối lượng đợt 2' }, { kind: 'task', text: 'Gửi biên bản' }] }; window.onNative && window.onNative('daily'); }, 1000); return { ok: true };
       case 'daily.job': return st.djob || {};
       case 'rec.state': return st.rec;
@@ -664,6 +674,8 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: {
       nhom: S('Tên nhóm Zalo nếu anh nêu (ví dụ "việc cần làm"), bỏ trống = các nhóm đã chọn'),
       so_ngay: { type: 'INTEGER', description: 'Đọc lại bao nhiêu ngày gần đây; bỏ trống = chỉ tin mới từ lần tổng hợp trước' } } } },
+  { name: 'lay_hop_thu', description: 'Lấy ngay bản tổng hợp Zalo mới nhất mà trợ lý AI khác (Antigravity) gửi vào hộp thư, chia thành việc và lưu vào danh sách Việc. Chạy ngầm, kết quả gửi tới sau. Dùng khi anh nói "lấy bản tổng hợp mới", "kiểm tra hộp thư".',
+    parameters: { type: 'OBJECT', properties: {} } },
   { name: 'tra_cuu_web', description: 'Tra cứu thông tin bên ngoài trên Internet qua Google: tin tức, thời tiết, giá cả, tỷ giá, luật và nghị định, quy chuẩn xây dựng, địa chỉ, giờ mở cửa, kiến thức mới… Trả về câu trả lời kèm nguồn.',
     parameters: { type: 'OBJECT', properties: {
       cau_hoi: S('Câu hỏi đầy đủ ý, có địa điểm và thời gian nếu liên quan'),
@@ -812,6 +824,12 @@ function handleTool(fc){
         return { tin_nhan: r.map(m => ({ luc: fmtTs(m.ts), ung_dung: m.app, nhom: m.chat && m.chat !== m.sender ? m.chat : undefined, nguoi_gui: m.sender, noi_dung: String(m.text).slice(0, 400) })) };
       }
       case 'tong_hop_zalo': return zaloTool(a);
+      case 'lay_hop_thu': {
+        const r = B('inbox.check') || {};
+        if (!r.ok) return { loi: r.msg || 'Chưa nhập mã hộp thư trong Cài đặt.' };
+        if (session){ ibSess = session; session.pending = (session.pending || 0) + 1; }
+        return { dang_lay_ngam: true, ghi_chu: 'Chỉ nói ngắn "Dạ, em đang lấy, xong em báo" rồi chờ. Kết quả sẽ gửi tới sau.' };
+      }
       case 'ghi_am': startRecording(); return { ok: true };
       case 'tim_danh_ba': {
         const r = B('contacts.find', { q: String(a.ten || '') }) || {};
@@ -1638,13 +1656,7 @@ function startZalo(days){
   sumHint('⏳ Đang đọc tin nhắn các nhóm và chia việc… (khoảng 10–40 giây)');
   return true;
 }
-$('tZalo').onclick = () => {
-  const ib = B('inbox.get') || {};
-  if (ib.topic){ inboxWait = true; B('inbox.check'); }
-  const sel = ((B('zalo.chats') || {}).chats || []).some(c => c.on);
-  if (sel || !ib.topic) startZalo(0);
-  else sumHint('⏳ Đang lấy bản tổng hợp từ AI và chia việc…');
-};
+$('tZalo').onclick = () => startZalo(0);
 $('tDaily').onclick = () => {
   B('daily.run');
   sumKind = 'daily'; newSince = Date.now() - 1000; sumBusy(true);
@@ -1868,17 +1880,37 @@ $('openApp').onclick = () => B('open', { what: 'app' });
 function renderInbox(){
   const r = B('inbox.get') || {};
   if (document.activeElement !== $('ntfyTopic')) $('ntfyTopic').value = r.topic || '';
+  $('ntfyEvery').value = String(r.every === undefined ? 30 : r.every);
   const j = r.job || {};
   $('ntfyStatus').textContent = !r.topic ? 'Chưa nhập mã.' : j.running ? '⏳ Đang lấy bản tổng hợp…'
     : j.err ? '⚠ ' + j.err : (r.last ? 'Kiểm tra lần cuối ' + fmtTs(r.last) + '. ' : '') + (j.msg || (j.n ? 'Đã nhận ' + j.n + ' bản, thêm ' + (j.items || []).length + ' mục.' : ''));
 }
+$('ntfyEvery').onchange = () => B('inbox.every', { every: Number($('ntfyEvery').value) });
+function startInbox(){
+  const r = B('inbox.check') || {};
+  if (!r.ok){ sumHint((r.msg || 'Chưa lấy được.') + ' Vào Cài đặt → Nhận bản tổng hợp từ AI khác để nhập mã hộp thư.'); return false; }
+  inboxWait = true; $('tInbox').disabled = true;
+  sumHint('⏳ Đang lấy bản tổng hợp từ hộp thư và chia việc…');
+  return true;
+}
+$('tInbox').onclick = () => startInbox();
 $('ntfySave').onclick = () => { B('inbox.set', { topic: $('ntfyTopic').value }); inboxWait = true; renderInbox(); };
-let inboxWait = false;
+let inboxWait = false, ibSess = null;
 function inboxDone(){
   const r = B('inbox.get') || {}, j = r.job || {};
   if ($('vSet').classList.contains('on')) renderInbox();
   if (j.running) return;
+  $('tInbox').disabled = false;
   const its = j.items || [];
+  if (ibSess){
+    const sess = ibSess; ibSess = null;
+    if (sess.pending) sess.pending--;
+    if (session && session === sess && !session.closed)
+      sess.deliver(j.err ? 'Lấy hộp thư bị lỗi (' + j.err + '). Báo ngắn cho anh.'
+        : !its.length ? 'KẾT QUẢ HỘP THƯ: ' + (j.msg || 'không có bản tổng hợp mới') + '. Báo ngắn cho anh.'
+        : 'KẾT QUẢ HỘP THƯ: đã thêm vào danh sách Việc:\n' + its.map(i => '- [' + (KIND[i.kind] || (i.kind === 'done' ? 'Đã xong' : i.kind)) + '] ' + i.text + (i.person ? ' — ' + i.person : '') + (i.due ? ' — hạn ' + i.due : '')).join('\n')
+          + '\n\nBáo lại cho anh NGAY: đọc các việc anh phải làm trước (kèm hạn), sau đó việc cần theo dõi. Không gọi lại công cụ.');
+  }
   if (its.length){
     tAll = B('items', { limit: 1500 }) || []; renderStats();
     if ($('vTasks').classList.contains('on') || inboxWait){ newSince = Date.now() - 600e3; sumHint('✓ Nhận bản tổng hợp từ AI: thêm ' + its.length + ' mục. Mục mới được tô xanh.'); if (inboxWait) show('vTasks'); renderTasks(); }
