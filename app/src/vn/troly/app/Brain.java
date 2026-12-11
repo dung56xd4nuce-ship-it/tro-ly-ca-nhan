@@ -434,10 +434,6 @@ final class Brain {
     }
 
     private static void daily0(Context c, boolean manual) {
-        if (!Cfg.zGroups(c).isEmpty()) {
-            JSONObject z = zalo(c, null, 0, false);
-            zJob = z;
-        }
         Db db = Db.get(c);
         long day = startOfDay(), now = System.currentTimeMillis();
         String who = Cfg.owner(c);

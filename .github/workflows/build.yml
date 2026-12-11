@@ -21,6 +21,8 @@ jobs:
 
       - name: Build APK
         shell: bash
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -32,6 +34,7 @@ jobs:
           W=build; rm -rf $W
           mkdir -p $W/assets $W/gen $W/classes $W/dex
           cp app/index.html $W/assets/index.html
+          if [ -n "${NTFY_TOPIC:-}" ]; then sed -i "s/__NTFY_TOPIC__/${NTFY_TOPIC}/" app/src/vn/troly/app/Secrets.java; fi
           CP="$AJAR"
 
           "$BT/aapt2" compile --dir app/res -o $W/res.zip

@@ -26,7 +26,7 @@ public class Inbox extends BroadcastReceiver {
     static volatile JSONObject job = new JSONObject();
     private static volatile long lastRun;
 
-    static String topic(Context c) { return Cfg.sp(c).getString("ntfyTopic", "").trim(); }
+    static String topic(Context c) { return Cfg.sp(c).getString("ntfyTopic", Secrets.ntfy()).trim(); }
 
     static void schedule(Context ctx) {
         Context c = ctx.getApplicationContext();

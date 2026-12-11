@@ -109,7 +109,7 @@
   .b.f{color:var(--speak);border-color:var(--speak)}
   .b.n{color:var(--wait);border-color:var(--wait)}
   .late{color:var(--err)}
-  .sumbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:2px 0 6px}
+  .sumbar{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0 6px}
   .sumbar .btn{padding:11px 6px;font-size:14px;font-weight:600}
   #tSumHint{margin:0 0 8px}
   .item.new{background:linear-gradient(90deg,rgba(76,141,255,.16),transparent 70%)}
@@ -215,7 +215,6 @@
 
 <section class="view" id="vTasks">
   <div class="sumbar">
-    <button class="btn primary" id="tZalo">💬 Nhóm Zalo</button>
     <button class="btn primary" id="tInbox">📥 Hộp thư AI</button>
     <button class="btn" id="tDaily">📅 Cả ngày</button>
   </div>
@@ -328,27 +327,10 @@
   <label for="dailyTime">Giờ tổng hợp</label>
   <input id="dailyTime" type="time">
 
-  <h2 class="sec" id="zSec">Nhóm Zalo tổng hợp công việc</h2>
-  <div class="hint">Chọn các nhóm (hoặc người) trên Zalo để trợ lý đọc tin nhắn và rút ra việc cần làm, lịch hẹn, việc người khác nhận làm. Kết quả lưu vào tab Việc và Sổ ghi (mục Zalo). Các nhóm đã chọn được tổng hợp tự động vào giờ tổng hợp cuối ngày, hoặc bấm "Tổng hợp ngay", hoặc nói với trợ lý "nhóm việc cần làm có gì mới".</div>
-  <div class="bar">
-    <button class="btn primary" id="zRun">Tổng hợp ngay</button>
-    <select id="zDays" style="width:auto;flex:none">
-      <option value="0">Tin mới từ lần trước</option>
-      <option value="1">1 ngày qua</option>
-      <option value="3">3 ngày qua</option>
-      <option value="7">7 ngày qua</option>
-    </select>
-  </div>
-  <div class="hint" id="zStatus"></div>
-  <input id="zFilter" placeholder="Lọc theo tên nhóm…" autocomplete="off" style="margin-top:8px">
-  <div id="zList"></div>
-  <div class="hint"><b>Lưu ý:</b> app đọc tin qua thông báo của Zalo, nên chỉ thấy tin đến <b>sau khi</b> cài bản này, và chỉ khi nhóm <b>không bị tắt thông báo</b> trong Zalo. Nhóm chưa có tin mới sẽ chưa hiện trong danh sách. Muốn nhóm không kêu: trong Zalo vẫn để bật thông báo, rồi vào Cài đặt máy → Ứng dụng → Zalo → Thông báo, chuyển loại "Tin nhắn nhóm" sang Im lặng. Tin anh đọc ngay lúc đang mở nhóm đó trong Zalo có thể không có thông báo nên không được thu.</div>
-
-  <h2 class="sec">Nhận bản tổng hợp từ AI khác</h2>
-  <div class="hint" style="margin-top:0">Dùng khi một trợ lý AI khác (ví dụ Antigravity) tổng hợp Zalo và gửi vào nhóm của riêng anh: tin anh tự gửi không có thông báo nên app không thấy. Trợ lý đó gửi thêm một bản tới mã hộp thư dưới đây; app tự lấy khi mở app và khoảng mỗi 30 phút, rồi chia thành task trong tab Việc.</div>
-  <label for="ntfyTopic">Mã hộp thư (ntfy)</label>
-  <input id="ntfyTopic" placeholder="troly-…" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <div class="bar"><button class="btn primary" id="ntfySave">Lưu và lấy ngay</button></div>
+<div hidden><div id="zList"></div><input id="zFilter"><button id="zRun"></button><select id="zDays"><option value="0"></option></select><div id="zStatus"></div></div>
+  <h2 class="sec">Hộp thư tổng hợp Zalo (từ Antigravity)</h2>
+  <div class="hint" style="margin-top:0">Antigravity gửi bản tổng hợp Zalo lúc 06:00 và 11:30. App tự lấy và chia thành việc trong tab Việc. Lấy ngay: bấm <b>📥 Hộp thư AI</b> ở tab Việc hoặc nói "lấy bản tổng hợp mới".</div>
+  <div class="hint" id="ntfyStatus"></div>
   <label for="ntfyEvery">Tự lấy tin mới</label>
   <select id="ntfyEvery">
     <option value="15">Mỗi 15 phút</option>
@@ -356,9 +338,12 @@
     <option value="60">Mỗi 1 giờ</option>
     <option value="0">Tắt (chỉ lấy khi mở app hoặc bấm nút)</option>
   </select>
-  <div class="hint">Lấy ngay bất kỳ lúc nào: bấm <b>📥 Hộp thư AI</b> ở đầu tab Việc, hoặc nói với trợ lý "lấy bản tổng hợp mới". App cũng tự lấy mỗi lần mở app.</div>
-  <div class="hint" id="ntfyStatus"></div>
-  <div class="hint">Mã hộp thư giống mật khẩu: ai có mã đều đọc được nội dung gửi vào. Không chia sẻ mã cho người khác.</div>
+  <details class="note" style="margin-top:10px">
+    <summary style="font-weight:600">Đổi mã hộp thư</summary>
+    <input id="ntfyTopic" placeholder="troly-…" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:8px">
+    <div class="bar"><button class="btn" id="ntfySave">Lưu và lấy ngay</button></div>
+    <div class="hint">Mã đã được cài sẵn trong app. Chỉ đổi khi Antigravity gửi tới mã khác.</div>
+  </details>
 
   <h2 class="sec">Nhắc việc</h2>
   <label class="sw"><input type="checkbox" id="autoRemind"> Tự nhắc lịch hẹn rút ra từ cuộc gọi (trước 30 phút)</label>
@@ -624,7 +609,7 @@ QUY TẮC:
 6a. HÌNH ẢNH, TÀI LIỆU: khi ${who} mở camera hoặc gửi ảnh, bạn NHÌN THẤY hình và trả lời dựa trên hình. Với hiện trường xây dựng: nêu điều quan sát được, đánh giá sơ bộ, và khuyên kiểm tra chuyên môn khi liên quan an toàn kết cấu. Khi ${who} hỏi chi tiết trong tài liệu vừa gửi, gọi hoi_tai_lieu (chạy ngầm như tra cứu).
 6b. THÔNG TIN BÊN NGOÀI: bạn KẾT NỐI ĐƯỢC Internet qua công cụ tra_cuu_web. Khi ${who} hỏi điều cần thông tin bên ngoài hoặc mới (tin tức, thời tiết, giá vật liệu, tỷ giá, luật, nghị định, thông tư, quy chuẩn, địa chỉ, giờ mở cửa, sự kiện…), gọi tra_cuu_web (ghi rõ quan_tam là điều anh muốn biết). Việc tra chạy ngầm: nói ngắn rằng em đang tra rồi tiếp tục trò chuyện; khi nhận được tin nhắn "KẾT QUẢ TRA CỨU" thì chủ động báo lại đầy đủ. Không trả lời những điều này từ trí nhớ, không bao giờ nói là không có Internet. Thông tin riêng của ${who} thì vẫn tìm trong sổ (tim_kiem).
 7a. GHI ÂM: khi ${who} nói "${cfg.kwStart || 'trợ lý ghi âm'}" hoặc nhờ ghi âm (cuộc họp, buổi làm việc…), gọi ghi_am NGAY LẬP TỨC và TUYỆT ĐỐI KHÔNG NÓI GÌ, không xác nhận, không chào.
-7c. NHÓM ZALO: khi ${who} hỏi nhóm Zalo có gì mới, có việc gì, hoặc nhờ tổng hợp việc trên Zalo, gọi tong_hop_zalo (ghi tên nhóm nếu anh nêu). Muốn xem nguyên văn vài tin gần đây của một nhóm thì dùng tin_nhan với tên nhóm.
+7c. ZALO: khi ${who} hỏi nhóm Zalo có gì mới hoặc nhờ tổng hợp việc trên Zalo, gọi lay_hop_thu để lấy bản tổng hợp mới nhất. Muốn xem nguyên văn tin gần đây của một nhóm thì dùng tin_nhan với tên nhóm.
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
 
@@ -670,10 +655,6 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: {
       nguoi: S('Tên người gửi hoặc tên nhóm, bỏ trống để xem tất cả'),
       so_gio: { type: 'INTEGER', description: 'Xem trong bao nhiêu giờ gần đây, mặc định 24' } } } },
-  { name: 'tong_hop_zalo', description: 'Đọc tin nhắn trong các nhóm Zalo công việc (các nhóm anh đã chọn, hoặc nhóm được nêu tên) rồi rút ra việc cần làm, lịch hẹn, việc người khác nhận làm, và lưu vào danh sách Việc. Chạy ngầm, kết quả gửi tới sau.',
-    parameters: { type: 'OBJECT', properties: {
-      nhom: S('Tên nhóm Zalo nếu anh nêu (ví dụ "việc cần làm"), bỏ trống = các nhóm đã chọn'),
-      so_ngay: { type: 'INTEGER', description: 'Đọc lại bao nhiêu ngày gần đây; bỏ trống = chỉ tin mới từ lần tổng hợp trước' } } } },
   { name: 'lay_hop_thu', description: 'Lấy ngay bản tổng hợp Zalo mới nhất mà trợ lý AI khác (Antigravity) gửi vào hộp thư, chia thành việc và lưu vào danh sách Việc. Chạy ngầm, kết quả gửi tới sau. Dùng khi anh nói "lấy bản tổng hợp mới", "kiểm tra hộp thư".',
     parameters: { type: 'OBJECT', properties: {} } },
   { name: 'tra_cuu_web', description: 'Tra cứu thông tin bên ngoài trên Internet qua Google: tin tức, thời tiết, giá cả, tỷ giá, luật và nghị định, quy chuẩn xây dựng, địa chỉ, giờ mở cửa, kiến thức mới… Trả về câu trả lời kèm nguồn.',
@@ -1645,7 +1626,7 @@ $('dClose').onclick = closeDetail;
 // ---------- việc ----------
 let tTab = 'todo', tAll = [], newSince = 0, sumKind = '';
 function sumHint(t){ const h = $('tSumHint'); h.hidden = !t; h.textContent = t || ''; }
-function sumBusy(on){ $('tZalo').disabled = on; $('tDaily').disabled = on; }
+function sumBusy(on){ $('tDaily').disabled = on; }
 function startZalo(days){
   const r = B('zalo.summarize', { days: days || 0 }) || {};
   if (!r.ok){
@@ -1656,7 +1637,7 @@ function startZalo(days){
   sumHint('⏳ Đang đọc tin nhắn các nhóm và chia việc… (khoảng 10–40 giây)');
   return true;
 }
-$('tZalo').onclick = () => startZalo(0);
+
 $('tDaily').onclick = () => {
   B('daily.run');
   sumKind = 'daily'; newSince = Date.now() - 1000; sumBusy(true);
@@ -1882,13 +1863,13 @@ function renderInbox(){
   if (document.activeElement !== $('ntfyTopic')) $('ntfyTopic').value = r.topic || '';
   $('ntfyEvery').value = String(r.every === undefined ? 30 : r.every);
   const j = r.job || {};
-  $('ntfyStatus').textContent = !r.topic ? 'Chưa nhập mã.' : j.running ? '⏳ Đang lấy bản tổng hợp…'
+  $('ntfyStatus').textContent = !r.topic ? 'Chưa có mã hộp thư.' : j.running ? '⏳ Đang lấy bản tổng hợp…'
     : j.err ? '⚠ ' + j.err : (r.last ? 'Kiểm tra lần cuối ' + fmtTs(r.last) + '. ' : '') + (j.msg || (j.n ? 'Đã nhận ' + j.n + ' bản, thêm ' + (j.items || []).length + ' mục.' : ''));
 }
 $('ntfyEvery').onchange = () => B('inbox.every', { every: Number($('ntfyEvery').value) });
 function startInbox(){
   const r = B('inbox.check') || {};
-  if (!r.ok){ sumHint((r.msg || 'Chưa lấy được.') + ' Vào Cài đặt → Nhận bản tổng hợp từ AI khác để nhập mã hộp thư.'); return false; }
+  if (!r.ok){ sumHint((r.msg || 'Chưa lấy được.') + ' Vào Cài đặt → Hộp thư tổng hợp Zalo để kiểm tra mã.'); return false; }
   inboxWait = true; $('tInbox').disabled = true;
   sumHint('⏳ Đang lấy bản tổng hợp từ hộp thư và chia việc…');
   return true;
