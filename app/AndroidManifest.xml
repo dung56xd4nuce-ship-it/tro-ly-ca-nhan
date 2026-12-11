@@ -76,6 +76,7 @@
       </intent-filter>
     </receiver>
     <receiver android:name=".ReminderReceiver" android:exported="false" />
+    <receiver android:name=".Inbox" android:exported="false" />
     <service android:name=".PauseTile" android:exported="true" android:label="Trợ lý"
         android:icon="@drawable/ic_stat" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>

@@ -40,6 +40,7 @@ public class Daily extends BroadcastReceiver {
         if (ACTION.equals(a)) Brain.runDaily(c, false);
         else {
             Reminders.rescheduleAll(c);
+            Inbox.schedule(c);
         }
         schedule(c);
     }

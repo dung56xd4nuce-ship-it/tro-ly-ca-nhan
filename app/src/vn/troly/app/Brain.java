@@ -25,11 +25,11 @@ import java.util.concurrent.Executors;
 
 /** Phần "bộ não" chạy nền: chép lời ghi âm, rút thông tin, tổng hợp cuối ngày. */
 final class Brain {
-    private static final ExecutorService EX = Executors.newSingleThreadExecutor();
+    static final ExecutorService EX = Executors.newSingleThreadExecutor();
 
     private Brain() {}
 
-    private static String fmt(String p, long ts) {
+    static String fmt(String p, long ts) {
         return new SimpleDateFormat(p, new Locale("vi", "VN")).format(new Date(ts));
     }
 

@@ -343,6 +343,14 @@
   <div id="zList"></div>
   <div class="hint"><b>Lưu ý:</b> app đọc tin qua thông báo của Zalo, nên chỉ thấy tin đến <b>sau khi</b> cài bản này, và chỉ khi nhóm <b>không bị tắt thông báo</b> trong Zalo. Nhóm chưa có tin mới sẽ chưa hiện trong danh sách. Muốn nhóm không kêu: trong Zalo vẫn để bật thông báo, rồi vào Cài đặt máy → Ứng dụng → Zalo → Thông báo, chuyển loại "Tin nhắn nhóm" sang Im lặng. Tin anh đọc ngay lúc đang mở nhóm đó trong Zalo có thể không có thông báo nên không được thu.</div>
 
+  <h2 class="sec">Nhận bản tổng hợp từ AI khác</h2>
+  <div class="hint" style="margin-top:0">Dùng khi một trợ lý AI khác (ví dụ Antigravity) tổng hợp Zalo và gửi vào nhóm của riêng anh: tin anh tự gửi không có thông báo nên app không thấy. Trợ lý đó gửi thêm một bản tới mã hộp thư dưới đây; app tự lấy khi mở app và khoảng mỗi 30 phút, rồi chia thành task trong tab Việc.</div>
+  <label for="ntfyTopic">Mã hộp thư (ntfy)</label>
+  <input id="ntfyTopic" placeholder="troly-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="bar"><button class="btn primary" id="ntfySave">Lưu và kiểm tra ngay</button></div>
+  <div class="hint" id="ntfyStatus"></div>
+  <div class="hint">Mã hộp thư giống mật khẩu: ai có mã đều đọc được nội dung gửi vào. Không chia sẻ mã cho người khác.</div>
+
   <h2 class="sec">Nhắc việc</h2>
   <label class="sw"><input type="checkbox" id="autoRemind"> Tự nhắc lịch hẹn rút ra từ cuộc gọi (trước 30 phút)</label>
   <label class="sw"><input type="checkbox" id="remindInSilent"> Nhắc thường vẫn kêu khi máy im lặng</label>
@@ -447,6 +455,9 @@ const mock = (() => {
       case 'zalo.groups.set': st.zsel = {}; (a.groups || []).forEach(g => st.zsel[g] = 1); return { ok: true };
       case 'zalo.summarize': st.zjob = { running: true }; setTimeout(() => { st.zjob = { running: false, finished: Date.now(), n: 12, summary: 'Nhóm báo đổ bê tông sàn LK15 sáng thứ Sáu.', items: [{ kind: 'task', text: 'Nghiệm thu cốt thép sàn LK15 trước 16h thứ Năm', due: '2026-12-11 16:00', group: 'Việc cần làm' }] }; window.onNative && window.onNative('zalo'); }, 1200); return { ok: true };
       case 'zalo.job': return st.zjob || {};
+      case 'inbox.get': return { topic: st.ntfy || '', last: st.ntfyLast || 0, job: st.ijob || {} };
+      case 'inbox.set': st.ntfy = a.topic; st.ijob = { running: true }; setTimeout(() => { st.ijob = { n: 1, items: [{ kind: 'task', text: 'x' }] }; st.ntfyLast = Date.now(); window.onNative && window.onNative('inbox'); }, 800); return { topic: a.topic };
+      case 'inbox.check': return { ok: !!st.ntfy };
       case 'daily.run': st.djob = { running: true }; setTimeout(() => { st.djob = { running: false, finished: Date.now(), items: [{ kind: 'done', text: 'Chốt khối lượng đợt 2' }, { kind: 'task', text: 'Gửi biên bản' }] }; window.onNative && window.onNative('daily'); }, 1000); return { ok: true };
       case 'daily.job': return st.djob || {};
       case 'rec.state': return st.rec;
@@ -1627,7 +1638,13 @@ function startZalo(days){
   sumHint('⏳ Đang đọc tin nhắn các nhóm và chia việc… (khoảng 10–40 giây)');
   return true;
 }
-$('tZalo').onclick = () => startZalo(0);
+$('tZalo').onclick = () => {
+  const ib = B('inbox.get') || {};
+  if (ib.topic){ inboxWait = true; B('inbox.check'); }
+  const sel = ((B('zalo.chats') || {}).chats || []).some(c => c.on);
+  if (sel || !ib.topic) startZalo(0);
+  else sumHint('⏳ Đang lấy bản tổng hợp từ AI và chia việc…');
+};
 $('tDaily').onclick = () => {
   B('daily.run');
   sumKind = 'daily'; newSince = Date.now() - 1000; sumBusy(true);
@@ -1833,6 +1850,7 @@ function renderSettings(){
   renderPause();
   renderPerms();
   renderZalo();
+  renderInbox();
   $('key').value = cfg.key || ''; $('name').value = cfg.name || '';
   $('liveModel').value = cfg.liveModel || ''; $('textModel').value = cfg.textModel || '';
   $('silence').value = cfg.silence || 1300;
@@ -1847,6 +1865,26 @@ $('askPerms').onclick = () => { B('perms.request'); setTimeout(renderPerms, 800)
 $('openAuto').onclick = () => B('open', { what: 'autostart' });
 $('openBattery').onclick = () => B('open', { what: 'battery' });
 $('openApp').onclick = () => B('open', { what: 'app' });
+function renderInbox(){
+  const r = B('inbox.get') || {};
+  if (document.activeElement !== $('ntfyTopic')) $('ntfyTopic').value = r.topic || '';
+  const j = r.job || {};
+  $('ntfyStatus').textContent = !r.topic ? 'Chưa nhập mã.' : j.running ? '⏳ Đang lấy bản tổng hợp…'
+    : j.err ? '⚠ ' + j.err : (r.last ? 'Kiểm tra lần cuối ' + fmtTs(r.last) + '. ' : '') + (j.msg || (j.n ? 'Đã nhận ' + j.n + ' bản, thêm ' + (j.items || []).length + ' mục.' : ''));
+}
+$('ntfySave').onclick = () => { B('inbox.set', { topic: $('ntfyTopic').value }); inboxWait = true; renderInbox(); };
+let inboxWait = false;
+function inboxDone(){
+  const r = B('inbox.get') || {}, j = r.job || {};
+  if ($('vSet').classList.contains('on')) renderInbox();
+  if (j.running) return;
+  const its = j.items || [];
+  if (its.length){
+    tAll = B('items', { limit: 1500 }) || []; renderStats();
+    if ($('vTasks').classList.contains('on') || inboxWait){ newSince = Date.now() - 600e3; sumHint('✓ Nhận bản tổng hợp từ AI: thêm ' + its.length + ' mục. Mục mới được tô xanh.'); if (inboxWait) show('vTasks'); renderTasks(); }
+  } else if (inboxWait && $('vTasks').classList.contains('on')) sumHint(j.err ? '⚠ Hộp thư: ' + j.err : 'Hộp thư: ' + (j.msg || 'không có bản mới.'));
+  inboxWait = false;
+}
 $('setAssist').onclick = () => B('open', { what: 'assist' });
 function renderHi(){
   const on = !!cfg.hiAcc;
@@ -2079,6 +2117,7 @@ window.onNative = what => {
   if (what === 'perms' && $('vSet').classList.contains('on')) renderPerms();
   if (what === 'zalo'){ if ($('vSet').classList.contains('on')) renderZStatus(); zaloDone(); sumFinished('zalo'); }
   if (what === 'daily') sumFinished('daily');
+  if (what === 'inbox') inboxDone();
 };
 window.endLive = () => { if (session) session.stop(); };
 window.onWake = () => {

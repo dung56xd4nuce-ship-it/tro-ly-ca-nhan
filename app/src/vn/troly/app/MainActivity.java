@@ -270,6 +270,7 @@ public class MainActivity extends Activity {
             if (ps != null) sm.registerListener(prox, ps, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
         } catch (Exception ignored) { }
         current = this;
+        Inbox.checkAsync(this, false);
         notifyJs("perms");
         notifyJs("records");
     }
@@ -707,6 +708,23 @@ public class MainActivity extends Activity {
                 return "{\"ok\":true}";
             }
             case "zalo.job": return Brain.zJob;
+            case "inbox.get": {
+                JSONObject o = new JSONObject();
+                o.put("topic", Inbox.topic(MainActivity.this)); o.put("last", Cfg.sp(MainActivity.this).getLong("ntfyLast", 0));
+                o.put("job", Inbox.job);
+                return o;
+            }
+            case "inbox.set": {
+                String t = a.optString("topic").trim().replaceAll("^https?://ntfy\\.sh/", "").replaceAll("[^A-Za-z0-9_-]", "");
+                Cfg.sp(this).edit().putString("ntfyTopic", t).remove("ntfySince").apply();
+                Inbox.schedule(this);
+                if (!t.isEmpty()) Inbox.checkAsync(this, true);
+                return new JSONObject().put("topic", t);
+            }
+            case "inbox.check":
+                if (Inbox.topic(this).isEmpty()) return "{\"ok\":false,\"msg\":\"Chưa nhập mã hộp thư.\"}";
+                Inbox.checkAsync(this, true);
+                return "{\"ok\":true}";
             case "daily.job": return Brain.dJob;
             case "live": {
                 live = a.optBoolean("on");
