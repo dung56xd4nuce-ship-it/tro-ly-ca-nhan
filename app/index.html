@@ -109,6 +109,10 @@
   .b.f{color:var(--speak);border-color:var(--speak)}
   .b.n{color:var(--wait);border-color:var(--wait)}
   .late{color:var(--err)}
+  .sumbar{display:grid;grid-template-columns:1.2fr 1fr;gap:8px;margin:2px 0 6px}
+  .sumbar .btn{padding:11px 6px;font-size:14px;font-weight:600}
+  #tSumHint{margin:0 0 8px}
+  .item.new{background:linear-gradient(90deg,rgba(76,141,255,.16),transparent 70%)}
   .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:4px 0 12px}
   .stats button{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 2px;text-align:center;color:var(--mute);font-size:11px}
   .stats button b{display:block;font-size:20px;color:var(--ink);font-weight:700}
@@ -210,6 +214,11 @@
 </section>
 
 <section class="view" id="vTasks">
+  <div class="sumbar">
+    <button class="btn primary" id="tZalo">💬 Tổng hợp nhóm Zalo</button>
+    <button class="btn" id="tDaily">📅 Tổng hợp cả ngày</button>
+  </div>
+  <div class="hint" id="tSumHint" hidden></div>
   <div class="stats" id="tStats"></div>
   <div class="chips" id="tTabs">
     <button data-t="todo" class="on">Chưa làm</button>
@@ -345,8 +354,6 @@
 
   <h2 class="sec" id="zSec">Nhóm Zalo tổng hợp công việc</h2>
   <div class="hint">Chọn các nhóm (hoặc người) trên Zalo để trợ lý đọc tin nhắn và rút ra việc cần làm, lịch hẹn, việc người khác nhận làm. Kết quả lưu vào tab Việc và Sổ ghi (mục Zalo). Các nhóm đã chọn được tổng hợp tự động vào giờ tổng hợp cuối ngày, hoặc bấm "Tổng hợp ngay", hoặc nói với trợ lý "nhóm việc cần làm có gì mới".</div>
-  <input id="zFilter" placeholder="Lọc theo tên nhóm…" autocomplete="off" style="margin-top:8px">
-  <div id="zList"></div>
   <div class="bar">
     <button class="btn primary" id="zRun">Tổng hợp ngay</button>
     <select id="zDays" style="width:auto;flex:none">
@@ -357,6 +364,8 @@
     </select>
   </div>
   <div class="hint" id="zStatus"></div>
+  <input id="zFilter" placeholder="Lọc theo tên nhóm…" autocomplete="off" style="margin-top:8px">
+  <div id="zList"></div>
   <div class="hint"><b>Lưu ý:</b> app đọc tin qua thông báo của Zalo, nên chỉ thấy tin đến <b>sau khi</b> cài bản này, và chỉ khi nhóm <b>không bị tắt thông báo</b> trong Zalo. Nhóm chưa có tin mới sẽ chưa hiện trong danh sách. Muốn nhóm không kêu: trong Zalo vẫn để bật thông báo, rồi vào Cài đặt máy → Ứng dụng → Zalo → Thông báo, chuyển loại "Tin nhắn nhóm" sang Im lặng. Tin anh đọc ngay lúc đang mở nhóm đó trong Zalo có thể không có thông báo nên không được thu.</div>
 
   <h2 class="sec">Nhắc việc</h2>
@@ -463,6 +472,8 @@ const mock = (() => {
       case 'zalo.groups.set': st.zsel = {}; (a.groups || []).forEach(g => st.zsel[g] = 1); return { ok: true };
       case 'zalo.summarize': st.zjob = { running: true }; setTimeout(() => { st.zjob = { running: false, finished: Date.now(), n: 12, summary: 'Nhóm báo đổ bê tông sàn LK15 sáng thứ Sáu.', items: [{ kind: 'task', text: 'Nghiệm thu cốt thép sàn LK15 trước 16h thứ Năm', due: '2026-12-11 16:00', group: 'Việc cần làm' }] }; window.onNative && window.onNative('zalo'); }, 1200); return { ok: true };
       case 'zalo.job': return st.zjob || {};
+      case 'daily.run': st.djob = { running: true }; setTimeout(() => { st.djob = { running: false, finished: Date.now(), items: [{ kind: 'done', text: 'Chốt khối lượng đợt 2' }, { kind: 'task', text: 'Gửi biên bản' }] }; window.onNative && window.onNative('daily'); }, 1000); return { ok: true };
+      case 'daily.job': return st.djob || {};
       case 'rec.state': return st.rec;
       case 'kw.state': return { on: !!st.cfg.hotword, state: st.cfg.hotword ? 'listening' : 'off', detail: st.cfg.hotword ? 'Nói «' + (st.cfg.kwStart || 'trợ lý ghi âm') + '» để bắt đầu ghi âm.' : '', heard: st.cfg.hotword ? 'trợ lý ghi âm' : '' };
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
@@ -1537,7 +1548,7 @@ function isLate(i){
 // Một dòng việc: tích tròn để xong (gạch ngang, làm mờ), ⋯ để chuyển loại, đánh dấu gấp, xem nguồn, xóa.
 function itemRow(i, onChange, opt){
   opt = opt || {};
-  const row = el('div', 'item' + (i.done ? ' done' : '') + (i.prio ? ' prio' : ''));
+  const row = el('div', 'item' + (i.done ? ' done' : '') + (i.prio ? ' prio' : '') + (newSince && i.ts >= newSince ? ' new' : ''));
   const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!i.done;
   cb.setAttribute('aria-label', 'Đánh dấu xong');
   cb.onchange = () => {
@@ -1628,7 +1639,48 @@ function closeDetail(){ $('detail').classList.remove('on'); detailId = 0; $('dBo
 $('dClose').onclick = closeDetail;
 
 // ---------- việc ----------
-let tTab = 'todo', tAll = [];
+let tTab = 'todo', tAll = [], newSince = 0, sumKind = '';
+function sumHint(t){ const h = $('tSumHint'); h.hidden = !t; h.textContent = t || ''; }
+function sumBusy(on){ $('tZalo').disabled = on; $('tDaily').disabled = on; }
+function startZalo(days){
+  const r = B('zalo.summarize', { days: days || 0 }) || {};
+  if (!r.ok){
+    sumHint((r.msg || 'Chưa tổng hợp được.') + ' Vào Cài đặt → Nhóm Zalo tổng hợp công việc để tích chọn nhóm.');
+    return false;
+  }
+  sumKind = 'zalo'; newSince = Date.now() - 1000; sumBusy(true);
+  sumHint('⏳ Đang đọc tin nhắn các nhóm và chia việc… (khoảng 10–40 giây)');
+  return true;
+}
+$('tZalo').onclick = () => startZalo(0);
+$('tDaily').onclick = () => {
+  B('daily.run');
+  sumKind = 'daily'; newSince = Date.now() - 1000; sumBusy(true);
+  sumHint('⏳ Đang tổng hợp cuộc gọi, tin nhắn, lịch hôm nay và chia việc…');
+};
+// Tổng hợp xong: chuyển sang tab Việc, đánh dấu các mục mới.
+function sumFinished(kind){
+  const j = B(kind === 'daily' ? 'daily.job' : 'zalo.job') || {};
+  if (j.running) return;
+  sumBusy(false);
+  if (sumKind !== kind) return;
+  sumKind = '';
+  const its = j.items || [];
+  const c = k => its.filter(i => i.kind === k).length;
+  let t;
+  if (j.err) t = '⚠ Lỗi khi tổng hợp: ' + j.err;
+  else if (j.msg) t = j.msg;
+  else {
+    const todo = its.filter(i => i.kind === 'task' || i.kind === 'appointment').length;
+    t = '✓ Đã chia thành ' + todo + ' việc cần làm, ' + c('commitment') + ' theo dõi, ' + c('info') + ' ghi chú'
+      + (c('done') ? ', ' + c('done') + ' đã xong' : '') + ((j.closed || []).length ? '; tự tích xong ' + j.closed.length + ' việc cũ' : '') + '. Mục mới được tô xanh.';
+  }
+  sumHint(t);
+  $('zStatus') && renderZStatus();
+  show('vTasks');
+  setTab(c('commitment') && !(its.some(i => i.kind === 'task' || i.kind === 'appointment')) ? 'follow' : 'todo');
+  vibrate([30, 60, 30]);
+}
 function tFiltered(){
   const q = kwNorm($('tSearch').value).trim(), src = $('tSrc').value;
   return tAll.filter(i => (!src || i.src === src)
@@ -2069,7 +2121,8 @@ function renderZalo(){
   zData = B('zalo.chats') || { chats: [] };
   const box = $('zList'); box.textContent = '';
   const f = kwNorm($('zFilter').value).trim();
-  const list = (zData.chats || []).filter(c => !f || c.on || kwNorm(c.chat).includes(' ' + f));
+  const list = (zData.chats || []).filter(c => !f || c.on || kwNorm(c.chat).includes(' ' + f))
+    .sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0));
   $('zFilter').hidden = (zData.chats || []).length < 8;
   if (!list.length){
     box.appendChild(el('div', 'hint', zData.listener === false
@@ -2106,8 +2159,7 @@ function renderZStatus(){
 }
 $('zFilter').oninput = () => renderZalo();
 $('zRun').onclick = () => {
-  const r = B('zalo.summarize', { days: Number($('zDays').value) || 0 }) || {};
-  if (!r.ok){ $('zStatus').textContent = r.msg || 'Chưa tổng hợp được.'; return; }
+  if (!startZalo(Number($('zDays').value) || 0)){ $('zStatus').textContent = $('tSumHint').textContent; return; }
   renderZStatus();
 };
 // Trợ lý đang chờ kết quả tổng hợp Zalo để báo bằng giọng nói.
@@ -2159,7 +2211,8 @@ window.onNative = what => {
     if (detailId) openDetail(detailId);
   }
   if (what === 'perms' && $('vSet').classList.contains('on')) renderPerms();
-  if (what === 'zalo'){ if ($('vSet').classList.contains('on')) renderZStatus(); zaloDone(); }
+  if (what === 'zalo'){ if ($('vSet').classList.contains('on')) renderZStatus(); zaloDone(); sumFinished('zalo'); }
+  if (what === 'daily') sumFinished('daily');
 };
 window.endLive = () => { if (session) session.stop(); };
 window.onWake = () => {

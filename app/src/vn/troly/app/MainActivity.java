@@ -717,6 +717,7 @@ public class MainActivity extends Activity {
                 return "{\"ok\":true}";
             }
             case "zalo.job": return Brain.zJob;
+            case "daily.job": return Brain.dJob;
             case "live": {
                 live = a.optBoolean("on");
                 if (live) LiveService.start(this); else LiveService.stop(this);
