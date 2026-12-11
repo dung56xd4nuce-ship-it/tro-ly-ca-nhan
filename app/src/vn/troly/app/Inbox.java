@@ -26,7 +26,10 @@ public class Inbox extends BroadcastReceiver {
     static volatile JSONObject job = new JSONObject();
     private static volatile long lastRun;
 
-    static String topic(Context c) { return Cfg.sp(c).getString("ntfyTopic", Secrets.ntfy()).trim(); }
+    static String topic(Context c) {
+        String t = Cfg.sp(c).getString("ntfyTopic", "").trim();
+        return t.isEmpty() ? Secrets.ntfy() : t;
+    }
 
     static void schedule(Context ctx) {
         Context c = ctx.getApplicationContext();
@@ -65,7 +68,7 @@ public class Inbox extends BroadcastReceiver {
         JSONObject res = new JSONObject();
         try {
             String t = topic(c);
-            if (t.isEmpty() || Pause.paused(c)) { res.put("msg", "Chưa có mã hộp thư."); return; }
+            if (t.isEmpty()) { res.put("msg", "Chưa có mã hộp thư."); return; }
             String since = Cfg.sp(c).getString("ntfySince", "");
             if (since.isEmpty()) since = "12h";
             String body = get("https://ntfy.sh/" + URLEncoder.encode(t, "UTF-8") + "/json?poll=1&since=" + URLEncoder.encode(since, "UTF-8"));
