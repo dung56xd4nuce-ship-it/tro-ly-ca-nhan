@@ -271,6 +271,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         current = this;
         Inbox.checkAsync(this, false);
+        MatBang.checkAsync(this, false);
         notifyJs("perms");
         notifyJs("records");
     }
@@ -729,6 +730,20 @@ public class MainActivity extends Activity {
                 if (Inbox.topic(this).isEmpty()) return "{\"ok\":false,\"msg\":\"Chưa nhập mã hộp thư.\"}";
                 Inbox.checkAsync(this, true);
                 return "{\"ok\":true}";
+            case "mb.get": return MatBang.state(this);
+            case "mb.data": return MatBang.data(this);
+            case "mb.set": {
+                String t = a.optString("token").replaceAll("[^A-Za-z0-9_]", "");
+                if (t.length() < 20) return "{\"ok\":false,\"msg\":\"Mã chưa đúng. Mã bắt đầu bằng github_pat_\"}";
+                MatBang.setToken(this, t);
+                MatBang.checkAsync(this, true);
+                return "{\"ok\":true}";
+            }
+            case "mb.check":
+                if (MatBang.token(this).isEmpty()) return "{\"ok\":false,\"msg\":\"Chưa dán mã GitHub.\"}";
+                MatBang.checkAsync(this, true);
+                return "{\"ok\":true}";
+            case "mb.clear": MatBang.clear(this); return "{\"ok\":true}";
             case "daily.job": return Brain.dJob;
             case "live": {
                 live = a.optBoolean("on");
@@ -778,7 +793,7 @@ public class MainActivity extends Activity {
                 return got[0] == null ? new JSONObject().put("ok", false) : new JSONObject().put("ok", true).put("app", got[0]);
             }
             case "wake.done": runOnUiThread(this::wakeDone); return "{\"ok\":true}";
-            case "wipe": db.wipe(this); return "{\"ok\":true}";
+            case "wipe": db.wipe(this); MatBang.clear(this); return "{\"ok\":true}";
             case "openUrl": {
                 final String url = a.optString("url");
                 if (url.startsWith("https://")) {

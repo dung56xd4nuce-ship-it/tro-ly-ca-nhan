@@ -164,6 +164,23 @@
   #pausedBar{display:none;background:#3a2a1a;border:1px solid #7a5a2a;color:#ffd9a8;border-radius:12px;padding:10px 12px;font-size:15px;margin-bottom:8px;text-align:center}
   #pausedBar.on{display:block}
   .note{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;margin-top:16px}
+
+  /* mặt bằng căn hộ */
+  #mb{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;flex-direction:column}
+  #mb.on{display:flex}
+  #mb .gbar{flex:none;display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  #mb .gbar h2{flex:1;font-size:17px;margin:0}
+  #mb form{flex:none;display:flex;gap:8px;padding:12px 16px 4px}
+  #mb form input{flex:1;min-width:0}
+  #mbOut{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 32px}
+  .mbk{display:grid;grid-template-columns:108px minmax(0,1fr);gap:0 12px;margin:0}
+  .mbk dt,.mbk dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+  .mbk dt{color:var(--mute)}
+  .mbk a,.mbc a{color:#a9c6ff}
+  .mbh{font-size:24px;font-weight:700;margin:14px 0 2px}
+  .mbl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .mbl button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:15px}
+  .mbc{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -189,6 +206,7 @@
     <button class="btn" id="camBtn">📷 Camera</button>
     <button class="btn" id="fileBtn">📎 Ảnh / Tài liệu</button>
     <button class="btn" id="hiTog"></button>
+    <button class="btn" id="mbBtn">🏠 Mã căn</button>
   </div>
   <input type="file" id="fileIn" accept="image/*,application/pdf,text/plain,.txt,.docx" hidden>
   <form class="ask" id="askForm">
@@ -345,6 +363,26 @@
     <div class="hint">Mã đã được cài sẵn trong app. Chỉ đổi khi Antigravity gửi tới mã khác.</div>
   </details>
 
+  <h2 class="sec">Mặt bằng căn hộ</h2>
+  <div class="hint" style="margin-top:0">Hỏi trợ lý "C7-043 nhà thầu nào làm?", "nhà thầu này làm những căn nào?", "số chỉ huy trưởng nhà thầu A". Dữ liệu lưu trên máy, mất mạng vẫn tra được bằng nút <b>🏠 Mã căn</b>.</div>
+  <div class="hint" id="mbStatus"></div>
+  <div class="bar" id="mbOnBar"><button class="btn primary" id="mbNow">Lấy bản mới nhất</button><button class="btn danger" id="mbOff">Ngắt kết nối</button></div>
+  <details class="note" id="mbSetup" style="margin-top:10px">
+    <summary style="font-weight:600">Kết nối (làm một lần)</summary>
+    <ol style="padding-left:20px;margin:8px 0">
+      <li>Bấm <b>Mở trang tạo mã</b>, đăng nhập GitHub.</li>
+      <li>Token name: gõ <b>tro-ly</b>. Expiration: chọn 1 năm.</li>
+      <li>Repository access: chọn <b>Only select repositories</b>, chọn <b>du-lieu-du-an</b>.</li>
+      <li>Permissions: thêm <b>Contents</b>, để <b>Read-only</b>.</li>
+      <li>Bấm <b>Generate token</b>, sao chép mã rồi dán vào ô dưới.</li>
+    </ol>
+    <div class="bar"><button class="btn" id="mbPage">Mở trang tạo mã</button></div>
+    <label for="mbToken">Mã GitHub chỉ đọc</label>
+    <input id="mbToken" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="bar"><button class="btn primary" id="mbSave">Kết nối</button></div>
+    <div class="hint">Mã chỉ lưu trên máy này. Không gửi mã cho ai và không dán vào chat.</div>
+  </details>
+
   <h2 class="sec">Nhắc việc</h2>
   <label class="sw"><input type="checkbox" id="autoRemind"> Tự nhắc lịch hẹn rút ra từ cuộc gọi (trước 30 phút)</label>
   <label class="sw"><input type="checkbox" id="remindInSilent"> Nhắc thường vẫn kêu khi máy im lặng</label>
@@ -364,7 +402,7 @@
   </div>
   <div class="note">
     <b>Dữ liệu đi đâu?</b><br>
-    Ghi âm, tin nhắn và ghi chú lưu trên điện thoại này. Khi chép lời, tổng hợp hoặc nói chuyện, nội dung liên quan được gửi tới máy chủ Gemini của Google bằng key của anh. File ghi âm tự xóa sau 30 ngày, phần chữ vẫn giữ.<br><br>
+    Dữ liệu mặt bằng lưu trên máy này; khi anh hỏi bằng giọng nói, phần của căn hoặc nhà thầu được hỏi được gửi tới Gemini. Ghi âm, tin nhắn và ghi chú lưu trên điện thoại này. Khi chép lời, tổng hợp hoặc nói chuyện, nội dung liên quan được gửi tới máy chủ Gemini của Google bằng key của anh. File ghi âm tự xóa sau 30 ngày, phần chữ vẫn giữ.<br><br>
     <b>Thu cuộc gọi:</b> app thu bằng micro nên chỉ nghe rõ đầu bên kia khi anh bật loa ngoài.
   </div>
 </section>
@@ -384,6 +422,12 @@
     <button class="btn primary" id="camAsk">📸 Hỏi về hình này</button>
     <button class="btn danger" id="camClose">✕ Đóng</button>
   </div>
+</div>
+
+<div id="mb" role="dialog" aria-modal="true" aria-label="Tra mã căn">
+  <div class="gbar"><h2>Tra mã căn</h2><button class="btn" id="mbClose">Đóng</button></div>
+  <form id="mbForm"><input id="mbQ" aria-label="Mã căn hoặc nhà thầu" placeholder="Mã căn hoặc nhà thầu, vd C7-043" autocomplete="off" enterkeyhint="search"><button class="btn primary" type="submit">Tra</button></form>
+  <div id="mbOut" aria-live="polite"></div>
 </div>
 
 <div id="detail" role="dialog" aria-modal="true">
@@ -455,6 +499,11 @@ const mock = (() => {
       case 'inbox.every': st.every = a.every; return { ok: true };
       case 'daily.run': st.djob = { running: true }; setTimeout(() => { st.djob = { running: false, finished: Date.now(), items: [{ kind: 'done', text: 'Chốt khối lượng đợt 2' }, { kind: 'task', text: 'Gửi biên bản' }] }; window.onNative && window.onNative('daily'); }, 1000); return { ok: true };
       case 'daily.job': return st.djob || {};
+      case 'mb.get': return { token: !!st.mb, has: !!st.mb, last: st.mb ? now : 0, job: st.mbj || {} };
+      case 'mb.data': return st.mb || null;
+      case 'mb.set': if (String(a.token).length < 20) return { ok: false, msg: 'Mã chưa đúng.' }; st.mb = window.__mb || null; st.mbj = { msg: 'Đã tải.' }; setTimeout(() => window.onNative('matbang'), 50); return { ok: true };
+      case 'mb.check': return { ok: !!st.mb };
+      case 'mb.clear': st.mb = null; st.mbj = {}; return { ok: true };
       case 'rec.state': return st.rec;
       case 'kw.state': return { on: !!st.cfg.hotword, state: st.cfg.hotword ? 'listening' : 'off', detail: st.cfg.hotword ? 'Nói «' + (st.cfg.kwStart || 'trợ lý ghi âm') + '» để bắt đầu ghi âm.' : '', heard: st.cfg.hotword ? 'trợ lý ghi âm' : '' };
       case 'kw.set': st.cfg.hotword = !!a.on; return { ok: true };
@@ -610,6 +659,7 @@ QUY TẮC:
 6b. THÔNG TIN BÊN NGOÀI: bạn KẾT NỐI ĐƯỢC Internet qua công cụ tra_cuu_web. Khi ${who} hỏi điều cần thông tin bên ngoài hoặc mới (tin tức, thời tiết, giá vật liệu, tỷ giá, luật, nghị định, thông tư, quy chuẩn, địa chỉ, giờ mở cửa, sự kiện…), gọi tra_cuu_web (ghi rõ quan_tam là điều anh muốn biết). Việc tra chạy ngầm: nói ngắn rằng em đang tra rồi tiếp tục trò chuyện; khi nhận được tin nhắn "KẾT QUẢ TRA CỨU" thì chủ động báo lại đầy đủ. Không trả lời những điều này từ trí nhớ, không bao giờ nói là không có Internet. Thông tin riêng của ${who} thì vẫn tìm trong sổ (tim_kiem).
 7a. GHI ÂM: khi ${who} nói "${cfg.kwStart || 'trợ lý ghi âm'}" hoặc nhờ ghi âm (cuộc họp, buổi làm việc…), gọi ghi_am NGAY LẬP TỨC và TUYỆT ĐỐI KHÔNG NÓI GÌ, không xác nhận, không chào.
 7c. ZALO: khi ${who} hỏi nhóm Zalo có gì mới hoặc nhờ tổng hợp việc trên Zalo, gọi lay_hop_thu để lấy bản tổng hợp mới nhất. Muốn xem nguyên văn tin gần đây của một nhóm thì dùng tin_nhan với tên nhóm.
+7d. MẶT BẰNG CĂN HỘ: khi ${who} hỏi về một mã căn (ai làm, nhà thầu nào, bàn giao chưa, lỗi gì), LUÔN gọi tra_ma_can. Mã đọc kiểu "xê bảy không bốn ba", "C7 43" là C7-043. Hỏi một nhà thầu làm những căn nào thì gọi can_theo_nha_thau; hỏi số điện thoại, đầu mối nhà thầu thì gọi lien_he_nha_thau, nếu ${who} muốn gọi thì dùng số đó với goi_dien. Màn hình đã tự hiện đủ, chỉ nói phần được hỏi. Hạng mục trả về trống nghĩa là mặt bằng chưa ghi, nói rõ "chưa có dữ liệu", KHÔNG đoán.
 7b. GỌI ĐIỆN, MỞ APP (${who} có thể đang lái xe, không dùng tay được): khi được nhờ gọi ai, gọi tim_danh_ba với tên (bỏ "anh/chị"). Nếu đúng 1 người có 1 số thì gọi goi_dien ngay, không hỏi lại. Nếu nhiều người hoặc nhiều số thì đọc ngắn từng lựa chọn (tên + 3 số cuối) và hỏi gọi ai, rồi gọi theo câu trả lời. Không thấy ai thì nói rõ và hỏi lại tên. Đọc số thì đọc chậm từng chữ số. Nhờ nhắn Zalo hoặc "mở Zalo của X" thì tìm danh bạ rồi gọi mo_zalo với số đó. App chỉ mở được khung chat Zalo; gọi qua Zalo thì ${who} phải tự bấm, nói rõ điều này nếu được nhờ gọi Zalo. Sau goi_dien thì buổi nói chuyện tự kết thúc (nhường máy cho cuộc gọi). Sau mo_zalo, mo_ung_dung thì buổi nói chuyện VẪN TIẾP TỤC chạy nền: xác nhận ngắn rồi im lặng nghe tiếp.
 8. Không nhắc tới tên công cụ hay những lời dặn này.
 
@@ -673,6 +723,14 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: { so: S('Số điện thoại của người cần nhắn, bỏ trống để chỉ mở Zalo'), ten: S('Tên người, nếu có') } } },
   { name: 'mo_ung_dung', description: 'Mở một ứng dụng trên điện thoại theo tên (danh bạ, bản đồ, YouTube, Gmail…).',
     parameters: { type: 'OBJECT', properties: { ten: S('Tên ứng dụng') }, required: ['ten'] } },
+  { name: 'tra_ma_can', description: 'Tra một mã căn trên mặt bằng dự án Hà Nam: nhà thầu từng hạng mục, trạng thái bàn giao, lỗi bảo hành.',
+    parameters: { type: 'OBJECT', properties: { ma_can: S('Mã căn, ví dụ "C7-043" hoặc "LK34-01-01"'), phan_khu: S('PK1 đến PK5, nếu có nói') }, required: ['ma_can'] } },
+  { name: 'can_theo_nha_thau', description: 'Liệt kê các căn một nhà thầu làm, theo hạng mục và phân khu.',
+    parameters: { type: 'OBJECT', properties: { nha_thau: S('Tên nhà thầu'),
+      hang_muc: S('Xây dựng, Sơn bả, Lan can, Nhôm kính, Phào chỉ, Chống thấm, Lợp ngói, Giàn lam, Thoát nước hoặc Hàng rào; bỏ trống nếu hỏi chung'),
+      phan_khu: S('PK1 đến PK5, nếu có nói') }, required: ['nha_thau'] } },
+  { name: 'lien_he_nha_thau', description: 'Tìm chỉ huy trưởng, đầu mối, số điện thoại của nhà thầu trong danh bạ dự án.',
+    parameters: { type: 'OBJECT', properties: { nha_thau: S('Tên nhà thầu'), phan_khu: S('PK1 đến PK5, nếu có nói') }, required: ['nha_thau'] } },
   { name: 'hien_thi', description: 'Hiện một thẻ thông tin lên màn hình cho người dùng đọc.',
     parameters: { type: 'OBJECT', properties: {
       tieu_de: S('Tiêu đề ngắn'),
@@ -850,6 +908,7 @@ function handleTool(fc){
         return { da_mo: r.app, ghi_chu: 'Buổi nói chuyện vẫn tiếp tục, nói ngắn rồi nghe tiếp.' };
       }
       case 'hien_thi': addCard(String(a.tieu_de || 'Thông tin'), Array.isArray(a.dong) ? a.dong : [String(a.dong || '')]); return { da_hien: true };
+      case 'tra_ma_can': case 'can_theo_nha_thau': case 'lien_he_nha_thau': return mbTool(fc.name, a);
       case 'ket_thuc': session && session.endSoon(); return { dang_ket_thuc: true };
       default: return { loi: 'Không có công cụ này.' };
     }
@@ -1844,6 +1903,7 @@ function renderSettings(){
   renderPerms();
   renderZalo();
   renderInbox();
+  renderMb();
   $('key').value = cfg.key || ''; $('name').value = cfg.name || '';
   $('liveModel').value = cfg.liveModel || ''; $('textModel').value = cfg.textModel || '';
   $('silence').value = cfg.silence || 1300;
@@ -2118,6 +2178,157 @@ function zaloTool(a){
 
 try { tAll = B('items', { limit: 1500 }) || []; renderStats(); } catch (e) {}
 
+// ---------- mặt bằng căn hộ ----------
+const mbN = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let mbD = null, mbIx = null;
+const MB_SO = { khong: 0, mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
+/** Tên viết tắt dùng trên mặt bằng và ngoài công trường. */
+const mbAlias = n => { const g = (mbD.viet_tat || []).find(g => g.includes(n)); return g ? g : [n]; };
+function mbLoad(force){
+  if (mbD && !force) return mbD;
+  const d = B('mb.data');
+  mbD = d && Array.isArray(d.can) && d.can.length ? d : null;
+  mbIx = mbD ? new Map(mbD.can.map(r => [r[0], r])) : null;
+  return mbD;
+}
+/** Hiểu mã căn nói hoặc gõ kiểu nào cũng được: C7-043, c7 43, C743, C10199, LK34-01-01. Trả về các mã có thật. */
+function mbCodes(q){
+  let t = ' ' + mbN(q).replace(/\b(ma can|can ho|can|so|truc|lo)\b/g, ' ').replace(/\bxe\b/g, 'c')
+    .replace(/\b(khong|mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin)\b/g, w => MB_SO[w]).replace(/ +/g, ' ').trim() + ' ';
+  const out = new Set(), add = (a, b) => { const k = 'C' + Number(a) + '-' + String(Number(b)).padStart(3, '0'); if (mbIx.has(k)) out.add(k); };
+  for (const m of t.matchAll(/\blk ?(\d{1,2}) +(\d{1,2}) +(\d{1,2})\b/g)){
+    const k = 'LK' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0'); if (mbIx.has(k)) out.add(k);
+  }
+  if (out.size) return [...out];
+  for (const m of t.matchAll(/\bc ?(\d+(?: \d+)*)\b/g)){
+    const g = m[1].split(' '), j = g.join('');
+    if (g.length === 2 && g[0].length <= 2 && g[1].length <= 3){ add(g[0], g[1]); continue; }
+    if (j.length < 3) continue; // thiếu số thì hỏi lại, không đoán
+    for (let i = 1; i <= 2 && i < j.length; i++) if (j.length - i <= 3 && !(g.length > 1 && g[0].length > i)) add(j.slice(0, i), j.slice(i));
+  }
+  return [...out];
+}
+const mbHas = (v, q) => (' ' + mbN(v) + ' ').includes(' ' + q + ' ') || (q.length >= 4 && mbN(v).replace(/ /g, '').includes(q.replace(/ /g, '')));
+const mbPk = p => { const m = /[1-5]/.exec(String(p || '')); return m ? 'PK' + m[0] : ''; };
+/** Tên gọi khác nhau của cùng một nhà thầu trong danh bạ và trên mặt bằng. */
+function mbContacts(q, pk){
+  const n = mbN(q); if (!n) return [];
+  let l = mbD.danh_ba.filter(c => mbAlias(n).some(x => mbHas(c.nt, x)));
+  if (!l.length && n.length >= 3) l = mbD.danh_ba.filter(c => mbHas(c.ct, n));
+  const p = pk ? l.filter(c => c.pk === pk) : [];
+  return p.length ? p : l;
+}
+/** Đầu mối của các nhà thầu có tên trong một ô hạng mục (một ô có thể ghi vài nhà thầu). */
+function mbWho(v, pk){
+  const seen = new Set(), out = [];
+  for (const c of [...mbD.danh_ba.filter(c => c.pk === pk), ...mbD.danh_ba]){
+    const n = mbN(c.nt.split('(')[0]);
+    if (n.length > 1 && !seen.has(n) && (c.sdt || c.dm) && (' ' + mbN(v) + ' ').includes(' ' + n + ' ')){ seen.add(n); out.push(c); }
+  }
+  return out;
+}
+function mbUnit(r){
+  const nt = {}, no = [];
+  mbD.hang_muc.forEach((h, i) => { if (r[7 + i]) nt[h] = r[7 + i]; else no.push(h); });
+  return { ma: r[0], pk: r[1], loai: r[2], lo: r[3], tt: r[4], ngay: r[5], gc: r[6], nt, no, bh: mbD.bao_hanh[r[0]] || [] };
+}
+const mbSt = u => u.tt === 'Chưa có dữ liệu' ? 'Chưa có dữ liệu trạng thái' : u.tt + (u.ngay ? (u.tt === 'Đã bàn giao' ? ' ngày ' : ', ngày ghi trên mặt bằng ') + u.ngay : '');
+function mbBy(q, cat, pk){
+  const alias = [...mbAlias(mbN(q))]; if (!alias[0]) return null;
+  mbContacts(q, '').forEach(c => { const n = mbN(c.nt.split('(')[0]); mbAlias(n).forEach(x => { if (x.length > 1 && !alias.includes(x)) alias.push(x); }); });
+  const c = mbN(cat), idx = mbD.hang_muc.map((h, i) => i).filter(i => !c || mbN(mbD.hang_muc[i]).includes(c) || c.includes(mbN(mbD.hang_muc[i])));
+  const g = {}, all = new Set();
+  mbD.can.forEach(r => { if (pk && r[1] !== pk) return;
+    idx.forEach(i => { if (r[7 + i] && alias.some(n => mbHas(r[7 + i], n))){ const k = r[1] + ' · ' + mbD.hang_muc[i]; (g[k] = g[k] || []).push(r[0]); all.add(r[0]); } }); });
+  return { g, n: all.size };
+}
+/** Rút gọn danh sách mã: C7: 001, 003, 005… */
+function mbShort(codes, max){
+  const t = {}; codes.slice(0, max).forEach(c => { const i = c.lastIndexOf('-'); (t[c.slice(0, i)] = t[c.slice(0, i)] || []).push(c.slice(i + 1)); });
+  return Object.entries(t).map(([k, a]) => k + ': ' + a.join(', ')).join('; ') + (codes.length > max ? '… và ' + (codes.length - max) + ' căn nữa' : '');
+}
+function mbTool(name, a){
+  if (!mbLoad()) return { loi: B('mb.get').token ? 'Chưa tải được dữ liệu mặt bằng. Vào Cài đặt, mục Mặt bằng căn hộ, bấm Lấy bản mới nhất.' : 'App chưa kết nối mặt bằng. Vào Cài đặt, mục Mặt bằng căn hộ để kết nối.' };
+  const pk = mbPk(a.phan_khu);
+  if (name === 'tra_ma_can'){
+    let l = mbCodes(a.ma_can); if (pk && l.some(c => mbIx.get(c)[1] === pk)) l = l.filter(c => mbIx.get(c)[1] === pk);
+    if (!l.length) return { loi: 'Không có mã căn "' + a.ma_can + '" trên mặt bằng. Hỏi lại mã, không đoán.' };
+    if (l.length > 1) return { nhieu_ma: l.map(c => c + ' (' + mbIx.get(c)[1] + ')'), ghi_chu: 'Hỏi lại anh muốn căn nào.' };
+    const u = mbUnit(mbIx.get(l[0]));
+    addCard(u.ma + ' · ' + u.pk, [mbSt(u), ...Object.entries(u.nt).map(([h, v]) => h + ': ' + v), ...(u.bh.length ? ['Bảo hành: ' + u.bh.length + ' lượt, còn ' + u.bh.filter(b => b[2] !== 'Đã xử lý').length + ' chưa xong'] : [])]);
+    return { ma_can: u.ma, phan_khu: u.pk, loai: u.loai || undefined, lo: u.lo || undefined, trang_thai: mbSt(u), nha_thau: u.nt, hang_muc_chua_co_du_lieu: u.no,
+      ghi_chu: u.gc || undefined, bao_hanh: u.bh.map(b => ({ ngay: b[0], loi: b[1], trang_thai: b[2], tinh_hinh: b[3] || undefined, nha_thau_xu_ly: b[4] || undefined })), so_lieu_luc: mbD.so_lieu };
+  }
+  if (name === 'lien_he_nha_thau'){
+    const l = mbContacts(a.nha_thau, pk);
+    if (!l.length) return { loi: 'Danh bạ dự án không có nhà thầu "' + a.nha_thau + '".' };
+    addCard('Liên hệ: ' + a.nha_thau, l.slice(0, 8).map(c => c.pk + ' · ' + c.nt + (c.dm ? ' · ' + c.dm : '') + (c.sdt ? ' · ' + c.sdt : ' · chưa có số')));
+    return { ket_qua: l.slice(0, 8).map(c => ({ phan_khu: c.pk, nha_thau: c.nt, cong_ty: c.ct, pham_vi: c.pv, dau_moi: c.dm || undefined, dien_thoai: mbSdt(c.sdt), email: c.em || undefined })) };
+  }
+  const r = mbBy(a.nha_thau, a.hang_muc, pk);
+  if (!r || !r.n) return { loi: 'Không thấy căn nào ghi nhà thầu "' + a.nha_thau + '"' + (a.hang_muc ? ' ở hạng mục ' + a.hang_muc : '') + (pk ? ' tại ' + pk : '') + '. Có thể mặt bằng chưa ghi hoặc nghe nhầm tên.' };
+  addCard(a.nha_thau + ' · ' + r.n + ' căn', Object.entries(r.g).map(([k, c]) => k + ' (' + c.length + ' căn): ' + mbShort(c, 40)));
+  return { tong_so_can: r.n, theo_phan_khu_va_hang_muc: Object.fromEntries(Object.entries(r.g).map(([k, c]) => [k, { so_can: c.length, ma_can: mbShort(c, 40) }])), ghi_chu: 'Chỉ nói số căn và vị trí chính, danh sách đã hiện trên màn hình.', so_lieu_luc: mbD.so_lieu };
+}
+const mbTel = s => (String(s).match(/0[\d .]{8,13}/g) || []).map(x => x.replace(/\D/g, '')).filter(x => x.length === 10);
+const mbSdt = s => !s ? 'chưa có' : mbTel(s).length ? s : s + ' (số trong danh bạ không đúng 10 chữ số, cần kiểm tra lại, đừng gọi)';
+function mbContactRow(c){
+  const d = el('div', 'mbc'); d.appendChild(el('b', '', c.nt + ' · ' + c.pk));
+  if (c.pv) d.appendChild(el('div', 'hint', c.pv));
+  d.appendChild(el('div', '', [c.dm, c.sdt].filter(Boolean).join(' · ') || 'Chưa có số liên hệ'));
+  const t = mbTel(c.sdt);
+  if (c.sdt && !t.length) d.appendChild(el('div', 'hint', '⚠ Số trong danh bạ không đúng 10 chữ số, cần kiểm tra lại.'));
+  if (t.length){ const l = el('div', 'mbl'); t.forEach(n => { const b = el('button', '', '📞 ' + n); b.type = 'button'; b.onclick = () => B('call.now', { number: n }); l.appendChild(b); }); d.appendChild(l); }
+  return d;
+}
+function mbChips(codes, max){
+  const l = el('div', 'mbl');
+  const draw = m => { l.textContent = ''; codes.slice(0, m).forEach(c => { const b = el('button', '', c); b.type = 'button'; b.onclick = () => mbSearch(c); l.appendChild(b); });
+    if (codes.length > m){ const b = el('button', '', 'Xem thêm ' + (codes.length - m) + ' căn'); b.type = 'button'; b.onclick = () => draw(codes.length); l.appendChild(b); } };
+  draw(max); return l;
+}
+function mbSearch(q){
+  const o = $('mbOut'); o.textContent = ''; o.scrollTop = 0; $('mbQ').value = q;
+  if (!mbLoad()){
+    o.appendChild(el('div', 'empty', B('mb.get').token ? 'Chưa tải được dữ liệu. Vào Cài đặt → Mặt bằng căn hộ → Lấy bản mới nhất.' : 'App chưa kết nối mặt bằng.'));
+    const b = el('button', 'btn primary', 'Mở phần kết nối'); b.onclick = () => { mbHide(); show('vSet'); $('mbSetup').open = true; $('mbSetup').scrollIntoView(); }; o.appendChild(b); return;
+  }
+  const foot = () => o.appendChild(el('div', 'hint', 'Số liệu mặt bằng lúc ' + fmtDue(mbD.so_lieu) + '.'));
+  if (!q.trim()){ o.appendChild(el('div', 'empty', 'Gõ mã căn (C7-043, C743) hoặc tên nhà thầu.')); foot(); return; }
+  const l = mbCodes(q);
+  if (l.length > 1){ o.appendChild(el('div', 'hint', 'Có ' + l.length + ' căn khớp, chọn một:')); o.appendChild(mbChips(l, 20)); foot(); return; }
+  if (l.length){
+    const u = mbUnit(mbIx.get(l[0])), k = el('dl', 'mbk');
+    o.appendChild(el('div', 'mbh', u.ma)); o.appendChild(el('div', 'hint', [u.pk, u.lo, u.loai].filter(Boolean).join(' · ')));
+    const add = (t, v) => { k.appendChild(el('dt', '', t)); k.appendChild(el('dd', '', v)); };
+    add('Trạng thái', mbSt(u)); if (u.gc) add('Ghi chú', u.gc);
+    mbD.hang_muc.forEach(h => add(h, u.nt[h] || 'Chưa có dữ liệu')); o.appendChild(k);
+    if (u.bh.length){ o.appendChild(el('h2', 'sec', 'Bảo hành (' + u.bh.length + ')')); u.bh.forEach(b => { const d = el('div', 'mbc'); d.appendChild(el('b', '', b[0] + ' · ' + b[2])); d.appendChild(el('div', '', b[1])); if (b[4]) d.appendChild(el('div', 'hint', 'Nhà thầu xử lý: ' + b[4])); if (b[3]) d.appendChild(el('div', 'hint', b[3])); o.appendChild(d); }); }
+    const w = mbWho(Object.values(u.nt).join(' ; '), u.pk);
+    if (w.length){ o.appendChild(el('h2', 'sec', 'Liên hệ nhà thầu')); w.forEach(c => o.appendChild(mbContactRow(c))); }
+    foot(); return;
+  }
+  const r = mbBy(q, '', ''), c = mbContacts(q, '');
+  if (!r.n && !c.length){ o.appendChild(el('div', 'empty', 'Không có mã căn hay nhà thầu nào khớp "' + q + '".')); foot(); return; }
+  c.forEach(x => o.appendChild(mbContactRow(x)));
+  Object.entries(r.g).forEach(([k, a]) => { o.appendChild(el('h2', 'sec', k + ' · ' + a.length + ' căn')); o.appendChild(mbChips(a, 12)); });
+  foot();
+}
+function mbShow(){ $('mb').classList.add('on'); mbSearch($('mbQ').value); if (!$('mbQ').value && mbD) $('mbQ').focus(); }
+function mbHide(){ $('mb').classList.remove('on'); }
+$('mbBtn').onclick = mbShow; $('mbClose').onclick = mbHide;
+$('mbForm').onsubmit = e => { e.preventDefault(); $('mbQ').blur(); mbSearch($('mbQ').value); };
+function renderMb(){
+  const r = B('mb.get') || {}, j = r.job || {}; if (r.has) mbLoad();
+  $('mbOnBar').hidden = !r.token; $('mbNow').disabled = !!j.running;
+  $('mbStatus').textContent = !r.token ? 'Chưa kết nối.' : j.running ? '⏳ Đang tải dữ liệu mặt bằng…'
+    : (j.err ? '⚠ ' + j.err + ' ' : '') + (mbD ? '✓ ' + mbD.can.length + ' căn, số liệu lúc ' + fmtDue(mbD.so_lieu) + (r.last ? ', kiểm tra lúc ' + fmtTs(r.last) : '') + '.' : j.err ? '' : 'Chưa có dữ liệu trên máy.');
+}
+$('mbPage').onclick = () => B('openUrl', { url: 'https://github.com/settings/personal-access-tokens/new' });
+$('mbSave').onclick = () => { const r = B('mb.set', { token: $('mbToken').value }) || {}; if (!r.ok){ $('mbStatus').textContent = '⚠ ' + (r.msg || 'Chưa lưu được.'); $('mbStatus').scrollIntoView({ block: 'center' }); return; } $('mbToken').value = ''; $('mbSetup').open = false; renderMb(); $('mbStatus').scrollIntoView({ block: 'center' }); };
+$('mbNow').onclick = () => { B('mb.check'); renderMb(); };
+$('mbOff').onclick = () => { const b = $('mbOff'); if (!b.dataset.armed){ b.dataset.armed = '1'; b.textContent = 'Chạm lần nữa để ngắt'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Ngắt kết nối'; }, 4000); return; } delete b.dataset.armed; b.textContent = 'Ngắt kết nối'; B('mb.clear'); mbD = mbIx = null; renderMb(); };
+
 // ---------- sự kiện từ Android ----------
 window.onNative = what => {
   if (what === 'rec'){ renderRecBtn(); }
@@ -2131,10 +2342,11 @@ window.onNative = what => {
   if (what === 'zalo'){ if ($('vSet').classList.contains('on')) renderZStatus(); zaloDone(); sumFinished('zalo'); }
   if (what === 'daily') sumFinished('daily');
   if (what === 'inbox') inboxDone();
+  if (what === 'matbang'){ mbLoad(true); if ($('vSet').classList.contains('on')) renderMb(); if ($('mb').classList.contains('on')) mbSearch($('mbQ').value); }
 };
 window.endLive = () => { if (session) session.stop(); };
 window.onWake = () => {
-  closeDetail(); show('vTalk');
+  closeDetail(); mbHide(); show('vTalk');
   if (!session) startSession('Anh vừa gọi em. Chỉ đáp ngắn đúng một chữ "Dạ" rồi im lặng chờ anh nói, không chào hỏi thêm.', true);
 };
 // Gọi trợ lý trong lúc đang ghi âm lặng lẽ: dừng và lưu.
@@ -2145,6 +2357,7 @@ window.onWakeStop = () => {
 };
 window.onAndroidBack = () => {
   if ($('cam').classList.contains('on')){ closeCam(); return true; }
+  if ($('mb').classList.contains('on')){ mbHide(); return true; }
   if ($('detail').classList.contains('on')){ closeDetail(); return true; }
   if (!$('vTalk').classList.contains('on')){ show('vTalk'); return true; }
   return false;
